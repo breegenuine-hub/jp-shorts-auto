@@ -22,7 +22,7 @@ KST = timezone(timedelta(hours=9))
 def load_state() -> dict:
     if not STATE_PATH.exists():
         return {"uploaded_days": {}}
-    return json.loads(STATE_PATH.read_text(encoding="utf-8"))
+    return json.loads(STATE_PATH.read_text(encoding="utf-8-sig"))
 
 
 def save_state(state: dict) -> None:
