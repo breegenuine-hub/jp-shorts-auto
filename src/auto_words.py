@@ -66,7 +66,7 @@ def read_existing_csv(csv_path: Path) -> tuple[int, set[str]]:
 
 def call_gemini_generate_day(day: int, theme_tag: str, theme_ko: str, used_ja: set[str], api_key: str) -> list[dict]:
     model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
     recent_used = sorted(used_ja)[-250:]
     prompt = f"""너는 한국인 대상 왕초보 일본어(JLPT N5 기초) 단어장 작가다.
@@ -93,7 +93,7 @@ Day {day} 주제 '{theme_ko}' ({theme_tag})에 맞는 왕초보 일본어 단어
     req = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=45) as resp:
