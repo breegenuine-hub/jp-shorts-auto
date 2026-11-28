@@ -65,7 +65,7 @@ def read_existing_csv(csv_path: Path) -> tuple[int, set[str]]:
 
 
 def call_gemini_generate_day(day: int, theme_tag: str, theme_ko: str, used_ja: set[str], api_key: str) -> list[dict]:
-    model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+    model = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
     recent_used = sorted(used_ja)[-250:]
