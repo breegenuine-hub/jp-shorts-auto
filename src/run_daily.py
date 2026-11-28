@@ -65,6 +65,14 @@ def main() -> None:
         except Exception as exc:  # noqa: BLE001
             print(f"[WARN] auto_words refill failed (continuing with existing CSV): {exc}")
 
+    if not args.dry_run and args.day is None:
+        today_kst = datetime.now(KST).strftime("%Y-%m-%d")
+        for d_key, info in uploaded.items():
+            pub_kst = str(info.get("publish_at_kst", ""))
+            if pub_kst.startswith(today_kst):
+                print(f"Day {d_key} is already scheduled for today ({pub_kst}). Skipping so only 1 Short publishes per day.")
+                return
+
     day = args.day if args.day is not None else find_next_ready_day(csv_path, uploaded)
     if day is None:
         print("No pending ready Day left to upload. Add more days to words.csv or Google Sheets.")
