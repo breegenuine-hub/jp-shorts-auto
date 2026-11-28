@@ -1,0 +1,66 @@
+{
+  "channel_name": "왕초보 일본어",
+  "series_prefix": "왕초보",
+  "publish_window_kst": {
+    "start": "06:00",
+    "end": "08:00"
+  },
+  "design": {
+    "theme": "cool-slate",
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "intro_bg": "#F1F5F9",
+    "page_bg": "#FFFFFF",
+    "card_bg": "#FFFFFF",
+    "accent": "#2563EB",
+    "accent_soft": "#EFF6FF",
+    "highlight": "#BFDBFE",
+    "cta_bg": "#0F172A",
+    "example_bg": "#F8FAFC",
+    "example_border": "#E2E8F0",
+    "text_main": "#0F172A",
+    "text_muted": "#64748B",
+    "safe_x": 76,
+    "safe_top": 210,
+    "safe_bottom": 260,
+    "intro_subtitle": "필수 일본어 단어",
+    "intro_cta": "3초 안에 맞혀보기",
+    "review_cta": "구독하고 매일 함께 일본어 공부해요!",
+    "review_hint": "캡처해서 외우기"
+  },
+  "words_per_video": 10,
+  "timing": {
+    "intro_sec": 2.2,
+    "countdown_step_sec": 1.12,
+    "answer_extra_sec": 0.75,
+    "review_sec": 4.8
+  },
+  "tts": {
+    "ja_voice": "ja-JP-NanamiNeural",
+    "ko_voice": "ko-KR-SunHiNeural",
+    "ja_rate": "+0%",
+    "ko_rate": "+5%"
+  },
+  "character": {
+    "path": "assets/character.png",
+    "enabled_if_exists": true,
+    "width": 220,
+    "margin_left": 76,
+    "margin_bottom": 280
+  },
+  "upload": {
+    "category_id": "27",
+    "default_language": "ko",
+    "default_audio_language": "ja",
+    "tags": [
+      "일본어",
+      "왕초보일본어",
+      "일본어단어",
+      "일본어공부",
+      "일본여행",
+      "쇼츠",
+      "shorts"
+    ]
+  }
+}

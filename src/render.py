@@ -1,0 +1,695 @@
+"""Cool Slate Minimal (1080x1920) YouTube Shorts renderer.
+
+Generates:
+  1. Intro cover (2.2s) — cool slate #F1F5F9 canvas, crisp white preview card, blue accent #2563EB
+  2. 10 words x [Question (thin blue arc 3s -> 2s -> 1s) + Answer (blue highlighter underline + Japanese example & Korean translation)]
+  3. 10-word Review card with deep navy CTA ("구독하고 매일 함께 일본어 공부해요!")
+
+Requires: Pillow, edge-tts, ffmpeg (or imageio-ffmpeg), and CJK fonts (fonts-noto-cjk on Linux).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import csv
+import json
+import math
+import os
+import shutil
+import struct
+import subprocess
+import tempfile
+import wave
+from pathlib import Path
+from typing import Any
+
+import edge_tts
+from PIL import Image, ImageDraw, ImageFont
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def load_settings(path: Path | None = None) -> dict[str, Any]:
+    cfg_path = path or (ROOT / "config" / "settings.json")
+    with open(cfg_path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def load_day_words(csv_path: Path, day: int, max_words: int | None = None) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    with open(csv_path, "r", encoding="utf-8-sig", newline="") as f:
+        reader = csv.DictReader(f)
+        for r in reader:
+            if not r.get("day"):
+                continue
+            if int(r["day"].strip()) == day and r.get("status", "ready").strip().lower() == "ready":
+                rows.append(
+                    {
+                        "day": int(r["day"].strip()),
+                        "theme_tag": r["theme_tag"].strip(),
+                        "theme_ko": r["theme_ko"].strip(),
+                        "no": int(r["no"].strip()),
+                        "ja": r["ja"].strip(),
+                        "kana": r["kana"].strip(),
+                        "ko": r["ko"].strip(),
+                        "example_ja": r["example_ja"].strip(),
+                        "example_ko": r["example_ko"].strip(),
+                    }
+                )
+    rows.sort(key=lambda x: x["no"])
+    if max_words is not None:
+        rows = rows[:max_words]
+        for idx, r in enumerate(rows, start=1):
+            r["no"] = idx
+    if not rows:
+        raise ValueError(f"No ready words found for Day {day} in {csv_path}")
+    return rows
+
+
+def find_font_path(bold: bool = True, prefer_jp: bool = False) -> str:
+    """Resolve a CJK font path on Ubuntu (GitHub Actions) or Windows."""
+    linux_bold = [
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+        "/usr/share/fonts/noto-cjk/NotoSansCJK-Bold.ttc",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Black.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
+    ]
+    linux_reg = [
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+    ]
+    win_jp = [
+        "C:/Windows/Fonts/YuGothB.ttc" if bold else "C:/Windows/Fonts/YuGothM.ttc",
+        "C:/Windows/Fonts/meiryob.ttc" if bold else "C:/Windows/Fonts/meiryo.ttc",
+        "C:/Windows/Fonts/msgothic.ttc",
+    ]
+    win_kr = [
+        "C:/Windows/Fonts/malgunbd.ttf" if bold else "C:/Windows/Fonts/malgun.ttf",
+        "C:/Windows/Fonts/NotoSansKR-VF.ttf",
+    ]
+    candidates = (linux_bold if bold else linux_reg) + (win_jp if prefer_jp else win_kr) + win_kr + win_jp
+    for p in candidates:
+        if os.path.exists(p):
+            return p
+    raise FileNotFoundError(
+        "No CJK font found. On Ubuntu install 'fonts-noto-cjk'; on Windows ensure Malgun/YuGothic exists."
+    )
+
+
+def get_font(size: int, bold: bool = True, prefer_jp: bool = False) -> ImageFont.FreeTypeFont:
+    return ImageFont.truetype(find_font_path(bold=bold, prefer_jp=prefer_jp), size=size)
+
+
+def fit_font(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    max_width: int,
+    start_size: int,
+    min_size: int = 32,
+    bold: bool = True,
+    prefer_jp: bool = False,
+) -> ImageFont.FreeTypeFont:
+    size = start_size
+    while size >= min_size:
+        font = get_font(size, bold=bold, prefer_jp=prefer_jp)
+        bbox = draw.textbbox((0, 0), text, font=font)
+        if (bbox[2] - bbox[0]) <= max_width:
+            return font
+        size = max(min_size, int(size * 0.92))
+        if size == min_size:
+            return get_font(min_size, bold=bold, prefer_jp=prefer_jp)
+    return get_font(min_size, bold=bold, prefer_jp=prefer_jp)
+
+
+def draw_centered_text(
+    draw: ImageDraw.ImageDraw,
+    center_x: int,
+    y: int,
+    text: str,
+    font: ImageFont.FreeTypeFont,
+    fill: str,
+) -> tuple[int, int]:
+    bbox = draw.textbbox((0, 0), text, font=font)
+    w = bbox[2] - bbox[0]
+    h = bbox[3] - bbox[1]
+    draw.text((center_x - w / 2, y - bbox[1]), text, font=font, fill=fill)
+    return w, h
+
+
+def paste_optional_character(img: Image.Image, cfg: dict[str, Any]) -> None:
+    char_cfg = cfg.get("character", {})
+    if not char_cfg.get("enabled_if_exists", True):
+        return
+    char_path = ROOT / char_cfg.get("path", "assets/character.png")
+    if not char_path.exists():
+        return
+    char_img = Image.open(char_path).convert("RGBA")
+    target_w = int(char_cfg.get("width", 220))
+    ratio = target_w / char_img.width
+    target_h = int(char_img.height * ratio)
+    char_img = char_img.resize((target_w, target_h), Image.Resampling.LANCZOS)
+    x = int(char_cfg.get("margin_left", 76))
+    y = img.height - int(char_cfg.get("margin_bottom", 280)) - target_h
+    img.alpha_composite(char_img, dest=(x, y))
+
+
+def draw_slate_quiz_header(
+    draw: ImageDraw.ImageDraw,
+    cfg: dict[str, Any],
+    theme_tag: str,
+    day: int,
+) -> None:
+    d = cfg["design"]
+    sx = d["safe_x"]
+    y = d["safe_top"] + 16
+    W = d["width"]
+
+    # Left soft-blue hashtag badge
+    f_tag = get_font(40, bold=True)
+    tb = draw.textbbox((0, 0), theme_tag, font=f_tag)
+    tw, th = tb[2] - tb[0], tb[3] - tb[1]
+    pad_x, pad_y = 28, 16
+    draw.rounded_rectangle(
+        (sx, y, sx + tw + pad_x * 2, y + th + pad_y * 2),
+        radius=20,
+        fill=d["accent_soft"],
+    )
+    draw.text((sx + pad_x, y + pad_y - tb[1]), theme_tag, font=f_tag, fill=d["accent"])
+
+    # Right DAY 01 label
+    day_label = f"DAY {day:02d}"
+    f_day = get_font(40, bold=True)
+    db = draw.textbbox((0, 0), day_label, font=f_day)
+    dw, dh = db[2] - db[0], db[3] - db[1]
+    draw.text((W - sx - dw, y + pad_y + (th - dh) // 2 - db[1]), day_label, font=f_day, fill="#94A3B8")
+
+
+def draw_bottom_counter_pill(
+    draw: ImageDraw.ImageDraw,
+    cfg: dict[str, Any],
+    current_no: int,
+    total: int,
+) -> None:
+    d = cfg["design"]
+    cx = d["width"] // 2
+    y = d["height"] - d["safe_bottom"] - 86
+    txt = f"{current_no:02d} / {total:02d}"
+    f = get_font(40, bold=True)
+    bb = draw.textbbox((0, 0), txt, font=f)
+    tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    pw, ph = tw + 68, th + 32
+    draw.rounded_rectangle((cx - pw / 2, y, cx + pw / 2, y + ph), radius=ph // 2, fill="#F1F5F9")
+    draw_centered_text(draw, cx, y + 16, txt, f, "#64748B")
+
+
+def render_intro_card(cfg: dict[str, Any], words: list[dict[str, Any]], out_png: Path) -> None:
+    d = cfg["design"]
+    W, H = d["width"], d["height"]
+    sx, st, sb = d["safe_x"], d["safe_top"], d["safe_bottom"]
+    cx = W // 2
+    day = words[0]["day"]
+    first = words[0]
+
+    img = Image.new("RGBA", (W, H), d["intro_bg"])
+    draw = ImageDraw.Draw(img)
+
+    # White pill badge with blue dot + "왕초보 DAY 01"
+    badge_txt = f"{cfg['series_prefix']} DAY {day:02d}"
+    f_badge = get_font(42, bold=True)
+    bb = draw.textbbox((0, 0), badge_txt, font=f_badge)
+    tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    dot_r = 10
+    bw = tw + 96 + dot_r * 2
+    bh = th + 38
+    by = st + 110
+    bx0 = cx - bw / 2
+    draw.rounded_rectangle((bx0, by, bx0 + bw, by + bh), radius=bh // 2, fill="#FFFFFF", outline="#E2E8F0", width=3)
+    dot_cx = bx0 + 44
+    dot_cy = by + bh / 2
+    draw.ellipse((dot_cx - dot_r, dot_cy - dot_r, dot_cx + dot_r, dot_cy + dot_r), fill=d["accent"])
+    draw.text((dot_cx + 26, by + (bh - th) / 2 - bb[1]), badge_txt, font=f_badge, fill="#475569")
+
+    # Title + huge blue "10개"
+    draw_centered_text(draw, cx, by + bh + 66, d["intro_subtitle"], get_font(78, bold=True), d["text_main"])
+    draw_centered_text(draw, cx, by + bh + 178, f"{len(words)}개", get_font(164, bold=True), d["accent"])
+
+    # Clean white preview card with soft cool shadow
+    cbox = (sx, st + 640, W - sx, st + 1120)
+    draw.rounded_rectangle((cbox[0], cbox[1] + 10, cbox[2], cbox[3] + 10), radius=40, fill="#E2E8F0")
+    draw.rounded_rectangle(cbox, radius=40, fill="#FFFFFF", outline="#E2E8F0", width=3)
+
+    if first["kana"] != first["ja"]:
+        draw_centered_text(draw, cx, cbox[1] + 64, first["kana"], get_font(46, bold=False, prefer_jp=True), "#94A3B8")
+    f_word = fit_font(draw, first["ja"], (cbox[2] - cbox[0]) - 100, 152, 72, bold=True, prefer_jp=True)
+    draw_centered_text(draw, cx, cbox[1] + 150, first["ja"], f_word, d["text_main"])
+    draw_centered_text(draw, cx, cbox[1] + 360, d["intro_cta"], get_font(48, bold=True), d["accent"])
+
+    # Bottom theme subtitle
+    tag_line = f"{first['theme_tag']} · {first['theme_ko']}"
+    draw_centered_text(draw, cx, H - sb - 110, tag_line, get_font(44, bold=True), "#64748B")
+
+    paste_optional_character(img, cfg)
+    img.convert("RGB").save(out_png)
+
+
+def render_quiz_card(
+    cfg: dict[str, Any],
+    word: dict[str, Any],
+    total: int,
+    countdown: int,
+    out_png: Path,
+) -> None:
+    d = cfg["design"]
+    W, H = d["width"], d["height"]
+    sx, st = d["safe_x"], d["safe_top"]
+    cx = W // 2
+
+    img = Image.new("RGBA", (W, H), d["page_bg"])
+    draw = ImageDraw.Draw(img)
+
+    draw_slate_quiz_header(draw, cfg, word["theme_tag"], word["day"])
+
+    # Word block
+    word_y = st + 420
+    if word["kana"] != word["ja"]:
+        draw_centered_text(draw, cx, word_y - 84, word["kana"], get_font(50, bold=False, prefer_jp=True), "#94A3B8")
+    f_ja = fit_font(draw, word["ja"], W - sx * 2 - 40, 168, 76, bold=True, prefer_jp=True)
+    _, ja_h = draw_centered_text(draw, cx, word_y, word["ja"], f_ja, d["text_main"])
+
+    # "뜻은?"
+    draw_centered_text(draw, cx, word_y + ja_h + 76, "뜻은?", get_font(52, bold=True), "#94A3B8")
+
+    # Thin Arc Countdown Ring (3s / 2s / 1s)
+    ring_r = 112
+    ring_w = 11
+    cy = word_y + ja_h + 320
+    bbox = (cx - ring_r, cy - ring_r, cx + ring_r, cy + ring_r)
+    # Full subtle gray track
+    draw.ellipse(bbox, outline="#E2E8F0", width=ring_w)
+    # Blue progress arc starting from 12 o'clock (-90 deg) clockwise
+    sweep = int(360 * (countdown / 3.0))
+    draw.arc(bbox, start=-90, end=-90 + sweep, fill=d["accent"], width=ring_w)
+
+    # Centered "3s" / "2s" / "1s"
+    num_str = str(countdown)
+    unit_str = "s"
+    f_num = get_font(96, bold=True)
+    f_unit = get_font(52, bold=True)
+    nb = draw.textbbox((0, 0), num_str, font=f_num)
+    ub = draw.textbbox((0, 0), unit_str, font=f_unit)
+    nw, nh = nb[2] - nb[0], nb[3] - nb[1]
+    uw, uh = ub[2] - ub[0], ub[3] - ub[1]
+    total_w = nw + 6 + uw
+    start_x = cx - total_w / 2
+    draw.text((start_x, cy - nh / 2 - nb[1]), num_str, font=f_num, fill=d["accent"])
+    draw.text((start_x + nw + 6, cy + nh / 2 - uh - ub[1] - 4), unit_str, font=f_unit, fill=d["accent"])
+
+    draw_bottom_counter_pill(draw, cfg, word["no"], total)
+    paste_optional_character(img, cfg)
+    img.convert("RGB").save(out_png)
+
+
+def render_answer_card(
+    cfg: dict[str, Any],
+    word: dict[str, Any],
+    total: int,
+    out_png: Path,
+) -> None:
+    d = cfg["design"]
+    W, H = d["width"], d["height"]
+    sx, st = d["safe_x"], d["safe_top"]
+    cx = W // 2
+    inner_w = W - sx * 2
+
+    img = Image.new("RGBA", (W, H), d["page_bg"])
+    draw = ImageDraw.Draw(img)
+
+    draw_slate_quiz_header(draw, cfg, word["theme_tag"], word["day"])
+
+    word_y = st + 350
+    if word["kana"] != word["ja"]:
+        draw_centered_text(draw, cx, word_y - 80, word["kana"], get_font(48, bold=False, prefer_jp=True), "#94A3B8")
+    f_ja = fit_font(draw, word["ja"], inner_w - 40, 158, 72, bold=True, prefer_jp=True)
+    _, ja_h = draw_centered_text(draw, cx, word_y, word["ja"], f_ja, d["text_main"])
+
+    # Korean meaning with cool-blue highlighter underline (#BFDBFE)
+    ans_y = word_y + ja_h + 115
+    f_ans = fit_font(draw, word["ko"], inner_w - 80, 92, 52, bold=True)
+    ab = draw.textbbox((0, 0), word["ko"], font=f_ans)
+    aw, ah = ab[2] - ab[0], ab[3] - ab[1]
+    hl_pad = 24
+    hl_top = ans_y + int(ah * 0.56)
+    hl_bot = ans_y + ah + 12
+    draw.rounded_rectangle((cx - aw / 2 - hl_pad, hl_top, cx + aw / 2 + hl_pad, hl_bot), radius=10, fill=d["highlight"])
+    draw_centered_text(draw, cx, ans_y, word["ko"], f_ans, d["text_main"])
+
+    # Soft slate example box (Japanese example + Korean translation below)
+    ex_top = hl_bot + 72
+    ex_box = (sx, ex_top, W - sx, ex_top + 250)
+    draw.rounded_rectangle(ex_box, radius=32, fill=d["example_bg"], outline=d["example_border"], width=3)
+
+    f_ex_ja = fit_font(draw, word["example_ja"], inner_w - 80, 54, 34, bold=True, prefer_jp=True)
+    draw_centered_text(draw, cx, ex_top + 54, word["example_ja"], f_ex_ja, d["text_main"])
+
+    f_ex_ko = fit_font(draw, word["example_ko"], inner_w - 80, 44, 30, bold=False)
+    draw_centered_text(draw, cx, ex_top + 148, word["example_ko"], f_ex_ko, d["text_muted"])
+
+    draw_bottom_counter_pill(draw, cfg, word["no"], total)
+    paste_optional_character(img, cfg)
+    img.convert("RGB").save(out_png)
+
+
+def render_review_card(cfg: dict[str, Any], words: list[dict[str, Any]], out_png: Path) -> None:
+    d = cfg["design"]
+    W, H = d["width"], d["height"]
+    sx, st, sb = d["safe_x"], d["safe_top"], d["safe_bottom"]
+    cx = W // 2
+    day = words[0]["day"]
+
+    img = Image.new("RGBA", (W, H), d["page_bg"])
+    draw = ImageDraw.Draw(img)
+
+    # Crisp dark-underlined header
+    hy = st + 16
+    left_txt = f"DAY {day:02d} 전체 복습"
+    right_txt = d["review_hint"]
+    f_left = get_font(46, bold=True)
+    f_right = get_font(38, bold=True)
+    draw.text((sx, hy), left_txt, font=f_left, fill=d["text_main"])
+    rb = draw.textbbox((0, 0), right_txt, font=f_right)
+    draw.text((W - sx - (rb[2] - rb[0]), hy + 8), right_txt, font=f_right, fill=d["accent"])
+    line_y = hy + 78
+    draw.line((sx, line_y, W - sx, line_y), fill=d["text_main"], width=5)
+
+    list_top = line_y + (56 if len(words) <= 6 else 34)
+    cta_h = 118
+    cta_top = H - sb - cta_h - 10
+    row_step = (cta_top - 44 - list_top) / max(len(words), 1)
+
+    compact = len(words) <= 6
+    f_no = get_font(44 if compact else 36, bold=True)
+    f_kana = get_font(56 if compact else 44, bold=True, prefer_jp=True)
+    f_kanji = get_font(36 if compact else 30, bold=False, prefer_jp=True)
+
+    for idx, w in enumerate(words):
+        y = int(list_top + idx * row_step)
+        no_str = f"{w['no']:02d}"
+        draw.text((sx, y + (10 if compact else 6)), no_str, font=f_no, fill=d["accent"])
+
+        x_word = sx + (88 if compact else 74)
+        draw.text((x_word, y), w["kana"], font=f_kana, fill=d["text_main"])
+        if w["ja"] != w["kana"]:
+            kb = draw.textbbox((0, 0), w["kana"], font=f_kana)
+            draw.text((x_word + (kb[2] - kb[0]) + 20, y + (16 if compact else 12)), w["ja"], font=f_kanji, fill="#94A3B8")
+
+        ko_font = fit_font(draw, w["ko"], 360, 48 if compact else 40, 30, bold=True)
+        kob = draw.textbbox((0, 0), w["ko"], font=ko_font)
+        draw.text((W - sx - (kob[2] - kob[0]), y + (6 if compact else 4)), w["ko"], font=ko_font, fill="#334155")
+
+        if idx < len(words) - 1:
+            sep_y = int(y + row_step - (24 if compact else 12))
+            draw.line((sx, sep_y, W - sx, sep_y), fill="#F1F5F9", width=2)
+
+    # Deep navy CTA button
+    cta_box = (sx, cta_top, W - sx, cta_top + cta_h)
+    draw.rounded_rectangle(cta_box, radius=28, fill=d["cta_bg"])
+    cta_text = d["review_cta"]
+    f_cta = fit_font(draw, cta_text, (cta_box[2] - cta_box[0]) - 64, 42, 28, bold=True)
+    cb = draw.textbbox((0, 0), cta_text, font=f_cta)
+    ch = cb[3] - cb[1]
+    draw_centered_text(draw, cx, cta_top + (cta_h - ch) // 2, cta_text, f_cta, "#FFFFFF")
+
+    img.convert("RGB").save(out_png)
+
+
+def make_tone_wav(out_wav: Path, freq_hz: float, duration_sec: float, volume: float = 0.22, second_freq: float | None = None) -> None:
+    sr = 44100
+    n_samples = int(sr * duration_sec)
+    with wave.open(str(out_wav), "w") as wf:
+        wf.setnchannels(2)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        frames = bytearray()
+        for i in range(n_samples):
+            t = i / sr
+            env = min(1.0, t / 0.01) * math.exp(-t * 6.5)
+            f = freq_hz if (second_freq is None or t < duration_sec * 0.42) else second_freq
+            val = math.sin(2.0 * math.pi * f * t) * volume * env
+            s = max(-32767, min(32767, int(val * 32767)))
+            frames += struct.pack("<hh", s, s)
+        wf.writeframes(bytes(frames))
+
+
+def make_silence_wav(out_wav: Path, duration_sec: float) -> None:
+    sr = 44100
+    n_samples = max(1, int(sr * duration_sec))
+    with wave.open(str(out_wav), "w") as wf:
+        wf.setnchannels(2)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(b"\x00\x00\x00\x00" * n_samples)
+
+
+def get_ffmpeg_exe() -> str:
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    try:
+        import imageio_ffmpeg  # type: ignore
+
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except ImportError as exc:
+        raise FileNotFoundError(
+            "ffmpeg not found on PATH. Install ffmpeg or 'pip install imageio-ffmpeg'."
+        ) from exc
+
+
+def run_ffmpeg(args: list[str]) -> None:
+    cmd = [get_ffmpeg_exe(), "-y", "-hide_banner", "-loglevel", "error", *args]
+    subprocess.run(cmd, check=True)
+
+
+def get_wav_duration(wav_path: Path) -> float:
+    with wave.open(str(wav_path), "r") as wf:
+        return wf.getnframes() / float(wf.getframerate())
+
+
+async def synth_tts_trimmed(text: str, voice: str, rate: str, out_wav: Path, tmp_dir: Path) -> float:
+    raw_mp3 = tmp_dir / f"raw_{out_wav.stem}.mp3"
+    last_err: Exception | None = None
+    for attempt in range(3):
+        try:
+            comm = edge_tts.Communicate(text=text, voice=voice, rate=rate)
+            await comm.save(str(raw_mp3))
+            break
+        except Exception as exc:  # noqa: BLE001
+            last_err = exc
+            await asyncio.sleep(1.2 * (attempt + 1))
+    else:
+        raise RuntimeError(f"TTS failed after 3 attempts for '{text}': {last_err}")
+
+    run_ffmpeg(
+        [
+            "-i",
+            str(raw_mp3),
+            "-af",
+            "areverse,silenceremove=start_periods=1:start_silence=0.05:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_silence=0.03:start_threshold=-45dB",
+            "-ar",
+            "44100",
+            "-ac",
+            "2",
+            "-c:a",
+            "pcm_s16le",
+            str(out_wav),
+        ]
+    )
+    dur = get_wav_duration(out_wav)
+    if dur < 0.15:
+        run_ffmpeg(["-i", str(raw_mp3), "-ar", "44100", "-ac", "2", "-c:a", "pcm_s16le", str(out_wav)])
+        dur = get_wav_duration(out_wav)
+    return dur
+
+
+def pad_wav_to_duration(src_wav: Path, dst_wav: Path, target_sec: float) -> float:
+    actual = get_wav_duration(src_wav)
+    if actual >= target_sec:
+        shutil.copyfile(src_wav, dst_wav)
+        return actual
+    pad_sec = target_sec - actual
+    sil = dst_wav.with_name(f"sil_{dst_wav.name}")
+    make_silence_wav(sil, pad_sec)
+    lst = dst_wav.with_suffix(".txt")
+    lst.write_text(f"file '{src_wav.as_posix()}'\nfile '{sil.as_posix()}'\n", encoding="utf-8")
+    run_ffmpeg(["-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(dst_wav)])
+    return target_sec
+
+
+def day_to_eng_ko(day: int) -> str:
+    ones = {
+        1: "원", 2: "투", 3: "쓰리", 4: "포", 5: "파이브",
+        6: "식스", 7: "세븐", 8: "에잇", 9: "나인", 10: "텐",
+        11: "일레븐", 12: "트웰브", 13: "서틴", 14: "포틴", 15: "피프틴",
+        16: "식스틴", 17: "세븐틴", 18: "에이틴", 19: "나인틴",
+    }
+    tens = {20: "트웬티", 30: "서티", 40: "포티", 50: "피프티", 60: "식스티", 70: "세븐티", 80: "에이티", 90: "나인티"}
+    if day in ones:
+        return ones[day]
+    if day in tens:
+        return tens[day]
+    if 21 <= day <= 99:
+        t, o = divmod(day, 10)
+        return f"{tens[t * 10]} {ones[o]}"
+    return str(day)
+
+
+async def render_day_video(day: int, csv_path: Path, out_mp4: Path, cfg: dict[str, Any] | None = None) -> Path:
+    cfg = cfg or load_settings()
+    words = load_day_words(csv_path, day, max_words=cfg.get("words_per_video"))
+    out_mp4.parent.mkdir(parents=True, exist_ok=True)
+    t_cfg = cfg["timing"]
+    tts_cfg = cfg["tts"]
+
+    with tempfile.TemporaryDirectory(prefix=f"jp_day_{day:02d}_") as td:
+        tmp = Path(td)
+        frames_dir = tmp / "frames"
+        audio_dir = tmp / "audio"
+        frames_dir.mkdir()
+        audio_dir.mkdir()
+
+        video_entries: list[tuple[Path, float]] = []
+        audio_files: list[Path] = []
+
+        tick_wav = audio_dir / "sfx_tick.wav"
+        ding_wav = audio_dir / "sfx_ding.wav"
+        make_tone_wav(tick_wav, 880.0, 0.14, volume=0.16)
+        make_tone_wav(ding_wav, 784.0, 0.28, volume=0.20, second_freq=1046.5)
+
+        # 1. Intro cover
+        intro_png = frames_dir / "00_intro.png"
+        render_intro_card(cfg, words, intro_png)
+        intro_tts = audio_dir / "00_intro_raw.wav"
+        intro_text = f"왕초보 일본어 단어, 데이 {day_to_eng_ko(day)}!"
+        await synth_tts_trimmed(intro_text, tts_cfg["ko_voice"], tts_cfg["ko_rate"], intro_tts, tmp)
+        intro_wav = audio_dir / "00_intro.wav"
+        intro_dur = pad_wav_to_duration(intro_tts, intro_wav, max(t_cfg["intro_sec"], get_wav_duration(intro_tts) + 0.25))
+        video_entries.append((intro_png, intro_dur))
+        audio_files.append(intro_wav)
+
+        # 2. Each word: 3s -> 2s -> 1s (silent countdown, no tick/spoiler) -> Answer (ding + Japanese TTS + Korean TTS)
+        total = len(words)
+        short_gap = audio_dir / "sfx_gap.wav"
+        make_silence_wav(short_gap, 0.22)
+        step_silence = audio_dir / "sfx_step_silence.wav"
+        make_silence_wav(step_silence, t_cfg["countdown_step_sec"])
+
+        for w in words:
+            n = w["no"]
+            for cnt in (3, 2, 1):
+                qc_png = frames_dir / f"{n:02d}_q{cnt}.png"
+                render_quiz_card(cfg, w, total, cnt, qc_png)
+                video_entries.append((qc_png, t_cfg["countdown_step_sec"]))
+                audio_files.append(step_silence)
+
+            ans_png = frames_dir / f"{n:02d}_ans.png"
+            render_answer_card(cfg, w, total, ans_png)
+
+            ja_raw = audio_dir / f"{n:02d}_ja_raw.wav"
+            await synth_tts_trimmed(w["kana"], tts_cfg["ja_voice"], tts_cfg["ja_rate"], ja_raw, tmp)
+
+            ko_clean = w["ko"].replace("·", ",")
+            ko_raw = audio_dir / f"{n:02d}_ko_raw.wav"
+            await synth_tts_trimmed(ko_clean, tts_cfg["ko_voice"], tts_cfg["ko_rate"], ko_raw, tmp)
+
+            ans_combo = audio_dir / f"{n:02d}_ans_combo.wav"
+            combo_list = audio_dir / f"{n:02d}_combo.txt"
+            combo_list.write_text(
+                f"file '{ding_wav.as_posix()}'\n"
+                f"file '{ja_raw.as_posix()}'\n"
+                f"file '{short_gap.as_posix()}'\n"
+                f"file '{ko_raw.as_posix()}'\n",
+                encoding="utf-8",
+            )
+            run_ffmpeg(["-f", "concat", "-safe", "0", "-i", str(combo_list), "-c", "copy", str(ans_combo)])
+
+            ans_wav = audio_dir / f"{n:02d}_ans.wav"
+            ans_target = get_wav_duration(ans_combo) + t_cfg["answer_extra_sec"]
+            ans_dur = pad_wav_to_duration(ans_combo, ans_wav, ans_target)
+            video_entries.append((ans_png, ans_dur))
+            audio_files.append(ans_wav)
+
+        # 3. Review card
+        rev_png = frames_dir / "99_review.png"
+        render_review_card(cfg, words, rev_png)
+        rev_raw = audio_dir / "99_rev_raw.wav"
+        rev_voice_text = cfg["design"]["review_cta"]
+        await synth_tts_trimmed(rev_voice_text, tts_cfg["ko_voice"], tts_cfg["ko_rate"], rev_raw, tmp)
+        rev_wav = audio_dir / "99_rev.wav"
+        rev_dur = pad_wav_to_duration(rev_raw, rev_wav, max(t_cfg["review_sec"], get_wav_duration(rev_raw) + 0.6))
+        video_entries.append((rev_png, rev_dur))
+        audio_files.append(rev_wav)
+
+        # Concat audio
+        a_list = tmp / "audio_concat.txt"
+        a_list.write_text("\n".join(f"file '{p.as_posix()}'" for p in audio_files) + "\n", encoding="utf-8")
+        full_wav = tmp / "full_audio.wav"
+        run_ffmpeg(["-f", "concat", "-safe", "0", "-i", str(a_list), "-c", "copy", str(full_wav)])
+
+        # Concat video frames
+        v_lines: list[str] = []
+        for png, dur in video_entries:
+            v_lines.append(f"file '{png.as_posix()}'")
+            v_lines.append(f"duration {dur:.4f}")
+        v_lines.append(f"file '{video_entries[-1][0].as_posix()}'")
+        v_list = tmp / "video_concat.txt"
+        v_list.write_text("\n".join(v_lines) + "\n", encoding="utf-8")
+
+        fps = cfg["design"]["fps"]
+        run_ffmpeg(
+            [
+                "-f",
+                "concat",
+                "-safe",
+                "0",
+                "-i",
+                str(v_list),
+                "-i",
+                str(full_wav),
+                "-vf",
+                f"fps={fps},format=yuv420p",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "21",
+                "-threads",
+                "2",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "128k",
+                "-ar",
+                "44100",
+                "-shortest",
+                "-movflags",
+                "+faststart",
+                str(out_mp4),
+            ]
+        )
+
+    return out_mp4
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Render a Cool Slate Minimal Japanese Shorts MP4.")
+    parser.add_argument("--day", type=int, required=True, help="Day number in words.csv")
+    parser.add_argument("--csv", type=Path, default=ROOT / "data" / "words.csv", help="Path to words CSV")
+    parser.add_argument("--out", type=Path, default=None, help="Output MP4 path")
+    args = parser.parse_args()
+
+    out_path = args.out or (ROOT / "out" / f"day_{args.day:02d}.mp4")
+    result = asyncio.run(render_day_video(args.day, args.csv, out_path))
+    print(f"Rendered: {result} ({result.stat().st_size / 1024:.1f} KB)")

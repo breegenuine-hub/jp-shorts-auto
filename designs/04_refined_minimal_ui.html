@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>일본어 단어 쇼츠 — 레퍼런스 기반 미니멀 변형 UI 4종</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .phone {
+      width: 244px;
+      height: 434px;
+      border-radius: 26px;
+      position: relative;
+      overflow: hidden;
+      flex-shrink: 0;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(128, 128, 128, 0.22);
+      user-select: none;
+    }
+    .phone-sm {
+      width: 196px;
+      height: 348px;
+      border-radius: 22px;
+      position: relative;
+      overflow: hidden;
+      flex-shrink: 0;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(128, 128, 128, 0.2);
+      user-select: none;
+    }
+    .scale-inner {
+      width: 244px;
+      height: 434px;
+      transform: scale(0.80327);
+      transform-origin: top left;
+    }
+    @keyframes popIn {
+      from { transform: scale(0.94); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+    .pop-in { animation: popIn 0.2s ease-out; }
+    .dot-leader {
+      flex: 1;
+      border-bottom: 1px dotted rgba(120, 113, 108, 0.35);
+      margin: 0 6px;
+      position: relative;
+      top: -3px;
+    }
+    .char-slot {
+      border: 1.5px dashed rgba(99, 102, 241, 0.65);
+      background: rgba(99, 102, 241, 0.08);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
+  <div class="max-w-7xl mx-auto px-5 py-6 space-y-6">
+
+    <!-- Header -->
+    <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-[var(--border)]">
+      <div class="space-y-1">
+        <div class="inline-flex items-center gap-2 text-xs font-medium text-[var(--muted-foreground)]">
+          <span class="px-2 py-0.5 rounded-full bg-[var(--card)] border border-[var(--border)]">레퍼런스 기반 미세 변형</span>
+          <span>깔끔한 가독성 유지 · 복붙 느낌만 제거</span>
+        </div>
+        <h1 class="text-xl font-bold tracking-tight">미니멀 단어 쇼츠 UI 변형 4종</h1>
+        <p class="text-xs text-[var(--muted-foreground)]">
+          올려주신 레퍼런스의 직관적인 여백과 리듬(커버 → 3·2·1 타이머 → 정답 → 10단어 복습)은 그대로 살리면서, <strong>타이머 형태·진행 표시·프레임·색감</strong>만 살짝 비틀어 내 채널만의 인상을 만들었습니다.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="inline-flex rounded-lg bg-[var(--card)] border border-[var(--border)] p-1 text-xs">
+          <button id="btnModeGrid" onclick="setMode('grid')" class="px-3 py-1.5 rounded-md font-medium transition cursor-pointer">4종 한눈에 비교</button>
+          <button id="btnModeStrip" onclick="setMode('strip')" class="px-3 py-1.5 rounded-md font-medium transition cursor-pointer">연속 6컷 흐름 보기</button>
+        </div>
+
+        <button onclick="togglePlay()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+          <span id="playIcon">▶</span>
+          <span id="playLabel">3-2-1-정답 재생</span>
+        </button>
+
+        <label class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs cursor-pointer">
+          <input id="chkChar" type="checkbox" onchange="render()" class="accent-[var(--primary)]" />
+          <span>캐릭터 슬롯</span>
+        </label>
+
+        <label class="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs cursor-pointer">
+          <input id="chkSafe" type="checkbox" onchange="render()" class="accent-[var(--primary)]" />
+          <span>쇼츠·쇼핑 여백</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Sub Toolbar -->
+    <div id="subToolbar" class="flex flex-wrap items-center justify-between gap-3"></div>
+
+    <!-- Main Stage -->
+    <div id="stage"></div>
+
+    <!-- Subtle Diff Breakdown -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-bold">레퍼런스 대비 어디를 살짝 바꿨는가?</h2>
+        <span class="text-xs text-[var(--muted-foreground)]">카드를 클릭하면 올려주신 이미지처럼 6컷 전체 흐름을 나란히 볼 수 있습니다</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs text-left border-collapse">
+          <thead>
+            <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+              <th class="py-2 pr-4 font-semibold">변형 안</th>
+              <th class="py-2 pr-4 font-semibold">타이머 변형</th>
+              <th class="py-2 pr-4 font-semibold">진행도 / 헤더 변형</th>
+              <th class="py-2 pr-4 font-semibold">복습 리스트 디테일</th>
+              <th class="py-2 font-semibold">전체 인상</th>
+            </tr>
+          </thead>
+          <tbody id="diffBody" class="divide-y divide-[var(--border)]"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const WORDS_10 = [
+      { no: 1, kana: "ちゅうもん", kanji: "注文", ko: "주문" },
+      { no: 2, kana: "かいけい", kanji: "会計", ko: "계산" },
+      { no: 3, kana: "もちかえり", kanji: "持ち帰り", ko: "포장" },
+      { no: 4, kana: "てんない", kanji: "店内", ko: "매장 식사" },
+      { no: 5, kana: "こおりなし", kanji: "氷なし", ko: "얼음 빼고" },
+      { no: 6, kana: "ホット", kanji: "", ko: "따뜻한 음료" },
+      { no: 7, kana: "アイス", kanji: "", ko: "차가운 음료" },
+      { no: 8, kana: "おすすめ", kanji: "", ko: "추천 메뉴" },
+      { no: 9, kana: "レシート", kanji: "", ko: "영수증" },
+      { no: 10, kana: "おかわり", kanji: "", ko: "리필" }
+    ];
+
+    const DESIGNS = [
+      {
+        id: "soft-mint",
+        badge: "변형 1 · 추천",
+        name: "소프트 스퀘어 민트",
+        timerDiff: "빨간 원형 링 → 둥근 사각(스퀘어클) 배지 + 게이지",
+        headerDiff: "상단 얇은 연속 프로그레스 바 + 좌측 정렬 커버",
+        reviewDiff: "연민트 번호 칩 + 교차 줄 음영으로 눈 피로 감소",
+        vibe: "요즘 트렌디한 학습 앱 느낌, 깔끔하고 차별화 확실",
+        swatches: ["#ECF5F1", "#FFFFFF", "#0F766E", "#134E4A"]
+      },
+      {
+        id: "warm-note",
+        badge: "변형 2 · 단어장 감성",
+        name: "웜 페이퍼 노트",
+        timerDiff: "원형 링 → 수평 3칸 블록 카운터(■ ■ ■) + 숫자",
+        headerDiff: "책갈피 탭 배지 + 미색 종이 배경(#FAF8F4)",
+        reviewDiff: "단어–뜻 점선 연결(······) + 좌측 세로 포인트선",
+        vibe: "일본 문구·단어장 감성, 추후 전자책/단어장 굿즈 직결",
+        swatches: ["#FAF8F4", "#FFFFFF", "#D97706", "#292524"]
+      },
+      {
+        id: "framed-coral",
+        badge: "변형 3 · 가장 친숙",
+        name: "프레임 카드 코랄",
+        timerDiff: "선형 링 → 꽉 찬 소프트 원형 배지 + 흰 숫자",
+        headerDiff: "화면 전체 외곽에 파스텔 액자 프레임 + 10칸 세그먼트 바",
+        reviewDiff: "액자 안 깔끔한 화이트 카드 수납 + 라운드 사각 CTA",
+        vibe: "레퍼런스에 가장 가깝지만 프레임 하나만으로 훨씬 정돈된 브랜드감",
+        swatches: ["#FBECE9", "#FFFFFF", "#E5533D", "#1E293B"]
+      },
+      {
+        id: "cool-slate",
+        badge: "변형 4 · 신뢰/지적",
+        name: "쿨 슬레이트 미니멀",
+        timerDiff: "얇은 원호(Thin Arc) + '3s' 표기, 정답엔 형광펜 밑줄",
+        headerDiff: "중앙 주제 태그(#카페) + 하단 심플 숫자 카운터(02/10)",
+        reviewDiff: "깔끔한 얇은 라인 표 + 딥네이비 CTA",
+        vibe: "군더더기 0, 성인 학습자에게 신뢰감 주는 깔끔한 톤",
+        swatches: ["#F1F5F9", "#FFFFFF", "#2563EB", "#0F172A"]
+      }
+    ];
+
+    let viewMode = "grid"; // grid | strip
+    let activeScene = "answer"; // intro | quiz | answer | review
+    let activeDesignId = "soft-mint";
+    let timerVal = 3;
+    let playHandle = null;
+
+    function setMode(m) { viewMode = m; render(); }
+    function setScene(s) { activeScene = s; if (s === "quiz") timerVal = 3; render(); }
+    function setTimer(v) { activeScene = "quiz"; timerVal = v; render(); }
+    function openStrip(id) { activeDesignId = id; viewMode = "strip"; render(); }
+
+    function stopPlay() {
+      if (playHandle) { clearInterval(playHandle); playHandle = null; }
+      document.getElementById("playIcon").textContent = "▶";
+      document.getElementById("playLabel").textContent = "3-2-1-정답 재생";
+    }
+
+    function togglePlay() {
+      if (playHandle) { stopPlay(); return; }
+      const seq = [
+        { scene: "quiz", t: 3 },
+        { scene: "quiz", t: 2 },
+        { scene: "quiz", t: 1 },
+        { scene: "answer", t: 0 },
+        { scene: "answer", t: 0 }
+      ];
+      let i = 0;
+      document.getElementById("playIcon").textContent = "■";
+      document.getElementById("playLabel").textContent = "재생 중지";
+      const tick = () => {
+        activeScene = seq[i].scene;
+        if (seq[i].t > 0) timerVal = seq[i].t;
+        render();
+        i = (i + 1) % seq.length;
+      };
+      tick();
+      playHandle = setInterval(tick, 850);
+    }
+
+    function optionalCharSlot(scene) {
+      if (!document.getElementById("chkChar").checked || scene === "review") return "";
+      return `
+        <div class="absolute left-3.5 bottom-[54px] z-10 char-slot w-[54px] h-[54px] rounded-2xl flex flex-col items-center justify-center text-indigo-600">
+          <svg class="w-4 h-4 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="8" r="4"/><path d="M5 20c0-3.5 3-6 7-6s7 2.5 7 6"/>
+          </svg>
+          <span class="text-[7.5px] font-bold mt-0.5">캐릭터</span>
+        </div>
+      `;
+    }
+
+    function safeOverlay() {
+      if (!document.getElementById("chkSafe").checked) return "";
+      return `
+        <div class="absolute inset-0 pointer-events-none z-30">
+          <div class="absolute top-0 left-0 right-0 h-[36px] bg-sky-500/15 border-b border-dashed border-sky-500/70 flex items-center justify-center">
+            <span class="text-[8px] font-bold px-1.5 rounded bg-sky-600 text-white">상단 쇼츠 UI</span>
+          </div>
+          <div class="absolute right-0 top-[175px] bottom-[62px] w-[32px] bg-amber-500/15 border-l border-dashed border-amber-500/70"></div>
+          <div class="absolute right-[36px] bottom-[62px] w-[68px] h-[34px] rounded-lg bg-emerald-500/15 border border-dashed border-emerald-500 flex items-center justify-center">
+            <span class="text-[7.5px] font-bold text-emerald-700 bg-white/95 px-1 rounded">쇼핑 스티커</span>
+          </div>
+          <div class="absolute bottom-0 left-0 right-0 h-[48px] bg-rose-500/15 border-t border-dashed border-rose-500/70 flex items-center justify-center">
+            <span class="text-[8px] font-bold px-1.5 rounded bg-rose-600 text-white">하단 채널·제목</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function footerBar() {
+      return `
+        <div class="absolute bottom-0 left-0 right-0 h-[44px] px-3 pb-2 flex items-end pointer-events-none z-20"
+             style="background:linear-gradient(to top, rgba(0,0,0,0.28), transparent)">
+          <div class="flex items-center gap-1.5">
+            <span class="w-3.5 h-3.5 rounded-full bg-white text-[7px] font-black text-slate-900 flex items-center justify-center">日</span>
+            <span class="text-[8px] font-semibold text-white drop-shadow">@daily_jp_10</span>
+            <span class="text-[7px] font-bold bg-black/80 text-white px-1.5 py-0.5 rounded-full">구독</span>
+          </div>
+        </div>
+      `;
+    }
+
+    /* ========= DESIGN 1: SOFT SQUIRCLE MINT ========= */
+    function renderSoftMint(scene, t) {
+      if (scene === "intro") {
+        return `
+          <div class="w-full h-full bg-[#ECF5F1] text-[#111827] flex flex-col justify-between pt-[46px] pb-[56px] px-4">
+            <div class="space-y-1.5 text-left">
+              <span class="inline-block px-2.5 py-0.5 rounded-md bg-[#0F766E] text-white text-[9.5px] font-bold">DAY 01 · 왕초보</span>
+              <div class="text-[19px] font-extrabold leading-tight tracking-tight text-slate-800">처음 하는 일본어</div>
+              <div class="flex items-baseline gap-1.5">
+                <span class="text-[34px] font-black leading-none text-[#0F766E]">10개</span>
+                <span class="text-[11px] font-bold text-teal-700/75">#카페편</span>
+              </div>
+            </div>
+
+            <div class="rounded-2xl bg-white p-5 shadow-sm border border-teal-900/[0.06] text-center space-y-1.5">
+              <div class="text-[9.5px] font-medium text-slate-400">もちかえり</div>
+              <div class="text-[30px] font-black tracking-tight text-slate-900 leading-none">持ち帰り</div>
+              <div class="inline-block mt-1 px-2.5 py-0.5 rounded-full bg-teal-50 text-[#0F766E] text-[10px] font-bold">
+                3초씩 차근차근!
+              </div>
+            </div>
+
+            <div class="text-center text-[9.5px] font-semibold text-teal-800/60">마지막에 10단어 복습표 캡처</div>
+          </div>
+        `;
+      }
+      if (scene === "quiz" || scene === "answer") {
+        const isAns = scene === "answer";
+        return `
+          <div class="w-full h-full bg-white text-slate-900 flex flex-col pt-[38px] pb-[54px] px-4">
+            <!-- Slim Continuous Top Progress -->
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-[9.5px] font-bold">
+                <span class="text-[#0F766E]">DAY 01 · 카페</span>
+                <span class="text-slate-400 font-mono">02 / 10</span>
+              </div>
+              <div class="w-full h-1 rounded-full bg-slate-100 overflow-hidden">
+                <div class="h-full bg-[#0F766E] rounded-full" style="width:20%"></div>
+              </div>
+            </div>
+
+            <!-- Main Focus -->
+            <div class="flex-1 flex flex-col items-center justify-center -mt-2 space-y-3">
+              <div class="text-center space-y-1">
+                <div class="text-[10.5px] font-medium text-slate-400">もちかえり</div>
+                <div class="text-[33px] font-black tracking-tight leading-none text-slate-900">持ち帰り</div>
+              </div>
+
+              ${isAns ? `
+                <div class="w-full space-y-2 pop-in">
+                  <div class="px-4 py-2 rounded-2xl bg-[#ECF5F1] border border-teal-200 text-center">
+                    <div class="text-[9px] font-bold text-[#0F766E]">정답</div>
+                    <div class="text-[18px] font-black text-[#134E4A] leading-tight mt-0.5">포장 · 테이크아웃</div>
+                  </div>
+                  <div class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-100 text-center space-y-0.5">
+                    <div class="text-[10px] font-bold text-slate-800"><span class="text-[#0F766E]">持ち帰り</span>でお願いします。</div>
+                    <div class="text-[9.5px] font-medium text-slate-500">포장으로 부탁드려요.</div>
+                  </div>
+                </div>
+              ` : `
+                <div class="text-[11.5px] font-semibold text-slate-400">뜻은?</div>
+                <!-- Squircle Countdown Badge -->
+                <div class="w-[54px] h-[54px] rounded-2xl bg-[#ECF5F1] border-2 border-[#0F766E] flex flex-col items-center justify-center shadow-xs">
+                  <span class="text-[24px] font-black text-[#0F766E] leading-none tabular-nums">${t}</span>
+                </div>
+              `}
+            </div>
+
+            <div class="text-center text-[9.5px] font-mono text-slate-300 tracking-widest">● ● ○ ○ ○ ○ ○ ○ ○ ○</div>
+          </div>
+        `;
+      }
+      // review
+      return `
+        <div class="w-full h-full bg-white text-slate-900 flex flex-col justify-between pt-[38px] pb-[52px] px-4">
+          <div>
+            <div class="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-100 text-[10px] font-bold">
+              <span class="text-[#0F766E]">DAY 01 복습 10단어</span>
+              <span class="text-[8.5px] font-medium text-slate-400">캡처해서 외우기</span>
+            </div>
+            <div class="space-y-0.5">
+              ${WORDS_10.map((w, i) => `
+                <div class="flex items-center justify-between px-1.5 py-[3px] rounded-md ${i % 2 === 1 ? 'bg-[#F5FAF8]' : ''}">
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="w-4 h-4 rounded bg-[#ECF5F1] text-[#0F766E] text-[8px] font-extrabold flex items-center justify-center shrink-0">${w.no}</span>
+                    <span class="text-[10.5px] font-extrabold text-slate-900 truncate">${w.kana}</span>
+                    ${w.kanji ? `<span class="text-[8px] text-slate-400 shrink-0">${w.kanji}</span>` : ''}
+                  </div>
+                  <span class="text-[9.5px] font-bold text-slate-700 shrink-0">${w.ko}</span>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+          <div class="w-full py-2 rounded-xl bg-[#0F766E] text-white text-center text-[9.5px] font-bold">
+            구독하시면 매일 10단어 함께 외워요
+          </div>
+        </div>
+      `;
+    }
+
+    /* ========= DESIGN 2: WARM PAPER NOTEBOOK ========= */
+    function renderWarmNote(scene, t) {
+      if (scene === "intro") {
+        return `
+          <div class="w-full h-full bg-[#FAF8F4] text-[#292524] flex flex-col justify-between pt-[44px] pb-[56px] px-4">
+            <div class="text-center space-y-1.5">
+              <span class="inline-block px-3 py-0.5 rounded-t-md border-b-2 border-[#D97706] bg-amber-100/70 text-[#92400E] text-[9.5px] font-extrabold">왕초보 Day 01</span>
+              <div class="text-[18px] font-extrabold tracking-tight">오늘의 일본어 단어</div>
+              <div class="text-[32px] font-black text-[#D97706] leading-none">10개</div>
+            </div>
+
+            <div class="rounded-2xl bg-white border border-stone-200/90 p-5 text-center space-y-1.5 shadow-xs">
+              <div class="text-[10px] text-stone-400">もちかえり</div>
+              <div class="text-[30px] font-black text-stone-900 leading-none">持ち帰り</div>
+              <div class="pt-1.5 text-[10.5px] font-bold text-stone-500 underline decoration-amber-400 decoration-2 underline-offset-4">
+                소리 내어 따라해 보세요
+              </div>
+            </div>
+
+            <div class="text-center text-[10px] font-bold text-stone-400">#일본카페 · 하루 30초</div>
+          </div>
+        `;
+      }
+      if (scene === "quiz" || scene === "answer") {
+        const isAns = scene === "answer";
+        return `
+          <div class="w-full h-full bg-[#FAF8F4] text-[#292524] flex flex-col pt-[38px] pb-[54px] px-4">
+            <div class="flex items-center justify-between pb-1.5 border-b border-stone-200 text-[10px] font-bold">
+              <span class="text-[#B45309]">Day 01 단어장</span>
+              <span class="text-stone-400">2 / 10</span>
+            </div>
+
+            <div class="flex-1 flex flex-col items-center justify-center -mt-2 space-y-3">
+              <div class="text-center space-y-1">
+                <div class="text-[10.5px] text-stone-400">もちかえり</div>
+                <div class="text-[33px] font-black tracking-tight text-stone-900 leading-none">持ち帰り</div>
+              </div>
+
+              ${isAns ? `
+                <div class="w-full text-center space-y-2 pop-in">
+                  <div class="inline-block text-[20px] font-black text-stone-900 px-2" style="background:linear-gradient(transparent 58%, #FDE68A 58%);">포장 · 테이크아웃</div>
+                  <div class="pt-2 border-t border-stone-200/80 space-y-0.5">
+                    <div class="text-[10px] font-bold text-stone-800"><span class="text-[#B45309]">持ち帰り</span>でお願いします。</div>
+                    <div class="text-[9.5px] font-medium text-stone-500">포장으로 부탁드려요.</div>
+                  </div>
+                </div>
+              ` : `
+                <div class="text-[11.5px] font-semibold text-stone-400">뜻은?</div>
+                <!-- Horizontal 3-Block Countdown -->
+                <div class="flex flex-col items-center gap-1.5 pt-1">
+                  <div class="flex items-center gap-1.5">
+                    ${[1, 2, 3].map(idx => `
+                      <span class="w-7 h-2.5 rounded-sm transition-all ${idx <= t ? 'bg-[#D97706]' : 'bg-stone-200'}"></span>
+                    `).join("")}
+                  </div>
+                  <span class="text-[14px] font-black text-[#D97706] tabular-nums">${t}초</span>
+                </div>
+              `}
+            </div>
+
+            <div class="flex justify-center gap-1">
+              ${Array.from({length: 10}, (_, i) => `<span class="h-1 ${i === 1 ? 'w-3.5 bg-stone-800' : i < 1 ? 'w-1.5 bg-[#D97706]' : 'w-1.5 bg-stone-300'} rounded-full"></span>`).join("")}
+            </div>
+          </div>
+        `;
+      }
+      // review with dot-leaders
+      return `
+        <div class="w-full h-full bg-[#FAF8F4] text-[#292524] flex flex-col justify-between pt-[38px] pb-[52px] px-4">
+          <div>
+            <div class="flex items-center justify-between pb-1.5 mb-2 border-b border-stone-200 text-[10px] font-bold">
+              <span class="text-[#B45309] border-l-2 border-[#D97706] pl-1.5">Day 01 단어 정리</span>
+              <span class="text-[8.5px] font-medium text-stone-400">캡처 저장</span>
+            </div>
+            <div class="space-y-1">
+              ${WORDS_10.map(w => `
+                <div class="flex items-baseline text-[10px] leading-tight">
+                  <span class="w-3.5 text-[8.5px] font-bold text-[#D97706] shrink-0">${w.no}</span>
+                  <span class="font-extrabold text-stone-900 shrink-0">${w.kana}</span>
+                  ${w.kanji ? `<span class="text-[8px] text-stone-400 ml-0.5 shrink-0">${w.kanji}</span>` : ''}
+                  <span class="dot-leader"></span>
+                  <span class="font-bold text-stone-700 shrink-0">${w.ko}</span>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+          <div class="w-full py-2 rounded-full bg-[#292524] text-[#FAF8F4] text-center text-[9.5px] font-bold">
+            구독하고 매일 1장씩 단어장 모으기
+          </div>
+        </div>
+      `;
+    }
+
+    /* ========= DESIGN 3: FRAMED CORAL CARD ========= */
+    function renderFramedCoral(scene, t) {
+      if (scene === "intro") {
+        return `
+          <div class="w-full h-full bg-[#FBECE9] text-slate-900 p-3 pt-[40px] pb-[52px] flex">
+            <div class="w-full h-full rounded-2xl bg-white shadow-sm p-4 flex flex-col justify-between text-center">
+              <div class="space-y-1.5 pt-2">
+                <span class="inline-block px-3 py-0.5 rounded-full bg-[#FDE68A] text-slate-900 text-[9.5px] font-extrabold">왕초보 Day 01</span>
+                <div class="text-[18px] font-black text-slate-800">매일 30초 일본어</div>
+                <div class="text-[34px] font-black text-[#E5533D] leading-none">10개</div>
+              </div>
+              <div class="rounded-xl bg-[#FFF7F5] border border-[#FAD6CF] py-4 px-3 space-y-1">
+                <div class="text-[9.5px] text-slate-400">もちかえり</div>
+                <div class="text-[28px] font-black text-slate-900 leading-none">持ち帰り</div>
+                <div class="text-[10px] font-bold text-[#E5533D] pt-1">차근차근 하나씩!</div>
+              </div>
+              <div class="text-[10px] font-bold text-slate-400 pb-1">#일본카페 1</div>
+            </div>
+          </div>
+        `;
+      }
+      if (scene === "quiz" || scene === "answer") {
+        const isAns = scene === "answer";
+        return `
+          <div class="w-full h-full bg-[#FBECE9] text-slate-900 p-3 pt-[38px] pb-[52px] flex">
+            <div class="w-full h-full rounded-2xl bg-white shadow-sm p-3.5 flex flex-col justify-between">
+              <div class="flex items-center justify-between pb-1.5 border-b border-slate-100 text-[9.5px] font-bold">
+                <span class="text-[#E5533D]">왕초보 Day 01</span>
+                <span class="text-slate-400">2 / 10</span>
+              </div>
+
+              <div class="flex-1 flex flex-col items-center justify-center space-y-2.5">
+                <div class="text-center space-y-0.5">
+                  <div class="text-[10px] text-slate-400">もちかえり</div>
+                  <div class="text-[31px] font-black text-slate-900 leading-none">持ち帰り</div>
+                </div>
+
+                ${isAns ? `
+                  <div class="w-full space-y-2 pop-in">
+                    <div class="px-4 py-2 rounded-xl bg-[#E5533D] text-white text-center shadow-sm">
+                      <div class="text-[16px] font-black leading-tight">포장 · 테이크아웃</div>
+                    </div>
+                    <div class="px-2.5 py-2 rounded-xl bg-[#FFF7F5] border border-[#FAD6CF] text-center space-y-0.5">
+                      <div class="text-[10px] font-bold text-slate-800"><span class="text-[#E5533D]">持ち帰り</span>でお願いします。</div>
+                      <div class="text-[9.5px] font-medium text-slate-500">포장으로 부탁드려요.</div>
+                    </div>
+                  </div>
+                ` : `
+                  <div class="text-[11px] font-semibold text-slate-400">뜻은?</div>
+                  <!-- Filled Soft Coral Circle -->
+                  <div class="w-[52px] h-[52px] rounded-full bg-[#E5533D] text-white flex items-center justify-center text-[24px] font-black shadow-sm tabular-nums">
+                    ${t}
+                  </div>
+                `}
+              </div>
+
+              <!-- 10-segment pill bar -->
+              <div class="grid grid-cols-10 gap-1">
+                ${Array.from({length: 10}, (_, i) => `<div class="h-1 rounded-full ${i < 1 ? 'bg-[#E5533D]' : i === 1 ? 'bg-slate-800' : 'bg-slate-200'}"></div>`).join("")}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+      // review inside coral frame
+      return `
+        <div class="w-full h-full bg-[#FBECE9] text-slate-900 p-3 pt-[36px] pb-[50px] flex">
+          <div class="w-full h-full rounded-2xl bg-white shadow-sm p-3 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between pb-1 mb-1.5 border-b border-slate-100 text-[9.5px] font-bold">
+                <span class="text-[#E5533D]">Day 01 복습</span>
+                <span class="text-[8.5px] font-medium text-slate-400">캡처해서 외우기</span>
+              </div>
+              <div class="space-y-[3px]">
+                ${WORDS_10.map(w => `
+                  <div class="flex items-baseline justify-between text-[9.5px] leading-tight">
+                    <div class="flex items-baseline gap-1.5 min-w-0">
+                      <span class="w-3 text-right text-[8.5px] font-bold text-[#E5533D] shrink-0">${w.no}</span>
+                      <span class="font-extrabold text-slate-900 truncate">${w.kana}</span>
+                      ${w.kanji ? `<span class="text-[7.5px] text-slate-400 shrink-0">${w.kanji}</span>` : ''}
+                    </div>
+                    <span class="font-bold text-slate-700 shrink-0">${w.ko}</span>
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+            <div class="w-full py-1.5 rounded-xl bg-[#E5533D] text-white text-center text-[9px] font-bold">
+              구독하고 매일 함께 일본어 공부해요!
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    /* ========= DESIGN 4: COOL SLATE MINIMAL ========= */
+    function renderCoolSlate(scene, t) {
+      const dashTotal = 150.8;
+      const dashOffset = dashTotal * (1 - t / 3);
+      if (scene === "intro") {
+        return `
+          <div class="w-full h-full bg-[#F1F5F9] text-[#0F172A] flex flex-col justify-between pt-[44px] pb-[56px] px-4">
+            <div class="text-center space-y-1.5">
+              <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-[9px] font-bold text-slate-600">
+                <span class="w-1.5 h-1.5 rounded-full bg-[#2563EB]"></span>
+                왕초보 DAY 01
+              </div>
+              <div class="text-[18px] font-extrabold text-slate-900">필수 일본어 단어</div>
+              <div class="text-[34px] font-black text-[#2563EB] leading-none">10개</div>
+            </div>
+
+            <div class="rounded-2xl bg-white border border-slate-200/90 p-5 text-center space-y-1.5 shadow-xs">
+              <div class="text-[9.5px] text-slate-400">もちかえり</div>
+              <div class="text-[30px] font-black text-slate-900 leading-none">持ち帰り</div>
+              <div class="text-[10px] font-bold text-[#2563EB] pt-1">3초 안에 맞혀보기</div>
+            </div>
+
+            <div class="text-center text-[10px] font-semibold text-slate-400">#일본카페 · 실전단어</div>
+          </div>
+        `;
+      }
+      if (scene === "quiz" || scene === "answer") {
+        const isAns = scene === "answer";
+        return `
+          <div class="w-full h-full bg-white text-[#0F172A] flex flex-col pt-[38px] pb-[54px] px-4">
+            <div class="flex items-center justify-between text-[9.5px] font-bold">
+              <span class="px-2 py-0.5 rounded-md bg-blue-50 text-[#2563EB]">#카페</span>
+              <span class="font-mono text-slate-400">DAY 01</span>
+            </div>
+
+            <div class="flex-1 flex flex-col items-center justify-center -mt-2 space-y-3">
+              <div class="text-center space-y-1">
+                <div class="text-[10.5px] text-slate-400">もちかえり</div>
+                <div class="text-[33px] font-black tracking-tight leading-none text-slate-900">持ち帰り</div>
+              </div>
+
+              ${isAns ? `
+                <div class="w-full text-center space-y-2 pop-in">
+                  <div class="inline-block text-[19px] font-black text-[#0F172A] px-2" style="background:linear-gradient(transparent 62%, #BFDBFE 62%);">포장 · 테이크아웃</div>
+                  <div class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/70 space-y-0.5">
+                    <div class="text-[10px] font-bold text-slate-800"><span class="text-[#2563EB]">持ち帰り</span>でお願いします。</div>
+                    <div class="text-[9.5px] font-medium text-slate-500">포장으로 부탁드려요.</div>
+                  </div>
+                </div>
+              ` : `
+                <div class="text-[11px] font-semibold text-slate-400">뜻은?</div>
+                <!-- Thin Arc Countdown with 's' -->
+                <div class="relative w-[56px] h-[56px] flex items-center justify-center">
+                  <svg class="w-[56px] h-[56px] -rotate-90" viewBox="0 0 56 56">
+                    <circle cx="28" cy="28" r="24" fill="none" stroke="#E2E8F0" stroke-width="2.5"/>
+                    <circle cx="28" cy="28" r="24" fill="none" stroke="#2563EB" stroke-width="2.5"
+                            stroke-linecap="round" stroke-dasharray="${dashTotal}" stroke-dashoffset="${dashOffset}"
+                            style="transition:stroke-dashoffset 0.3s ease"/>
+                  </svg>
+                  <span class="absolute text-[18px] font-black text-[#2563EB] tabular-nums">${t}<span class="text-[10px] font-bold">s</span></span>
+                </div>
+              `}
+            </div>
+
+            <div class="text-center">
+              <span class="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500">02 / 10</span>
+            </div>
+          </div>
+        `;
+      }
+      // review table clean
+      return `
+        <div class="w-full h-full bg-white text-[#0F172A] flex flex-col justify-between pt-[38px] pb-[52px] px-4">
+          <div>
+            <div class="flex items-center justify-between pb-1.5 mb-1.5 border-b-2 border-slate-900 text-[10px] font-extrabold">
+              <span>DAY 01 전체 복습</span>
+              <span class="text-[8.5px] font-semibold text-[#2563EB]">캡처 저장 🔖</span>
+            </div>
+            <div class="divide-y divide-slate-100">
+              ${WORDS_10.map(w => `
+                <div class="flex items-baseline justify-between py-[2.5px] text-[10px] leading-tight">
+                  <div class="flex items-baseline gap-1.5 min-w-0">
+                    <span class="w-3.5 text-[8.5px] font-mono font-bold text-[#2563EB] shrink-0">${String(w.no).padStart(2,'0')}</span>
+                    <span class="font-extrabold text-slate-900 truncate">${w.kana}</span>
+                    ${w.kanji ? `<span class="text-[7.5px] text-slate-400 shrink-0">${w.kanji}</span>` : ''}
+                  </div>
+                  <span class="font-bold text-slate-700 shrink-0">${w.ko}</span>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+          <div class="w-full py-2 rounded-xl bg-[#0F172A] text-white text-center text-[9.5px] font-bold">
+            구독하시면 매일 10단어 공부할 수 있어요
+          </div>
+        </div>
+      `;
+    }
+
+    function renderScreenContent(id, scene, t) {
+      let inner = "";
+      if (id === "soft-mint") inner = renderSoftMint(scene, t);
+      else if (id === "warm-note") inner = renderWarmNote(scene, t);
+      else if (id === "framed-coral") inner = renderFramedCoral(scene, t);
+      else inner = renderCoolSlate(scene, t);
+
+      return `${inner}${optionalCharSlot(scene)}${footerBar()}${safeOverlay()}`;
+    }
+
+    function render() {
+      const activeCls = "bg-[var(--primary)] text-[var(--primary-foreground)]";
+      const idleCls = "text-[var(--muted-foreground)] hover:text-[var(--foreground)]";
+      document.getElementById("btnModeGrid").className = `px-3 py-1.5 rounded-md font-medium transition cursor-pointer ${viewMode === 'grid' ? activeCls : idleCls}`;
+      document.getElementById("btnModeStrip").className = `px-3 py-1.5 rounded-md font-medium transition cursor-pointer ${viewMode === 'strip' ? activeCls : idleCls}`;
+
+      const sub = document.getElementById("subToolbar");
+      const stage = document.getElementById("stage");
+
+      if (viewMode === "grid") {
+        const scenes = [
+          { id: "intro", label: "① 인트로 커버" },
+          { id: "quiz", label: "② 퀴즈 · 타이머" },
+          { id: "answer", label: "③ 정답 공개" },
+          { id: "review", label: "④ 10단어 복습" }
+        ];
+        sub.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2">
+            ${scenes.map(s => `
+              <button onclick="stopPlay(); setScene('${s.id}')"
+                class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${activeScene === s.id
+                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent'
+                  : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:opacity-80'}">${s.label}</button>
+            `).join("")}
+          </div>
+          ${activeScene === "quiz" ? `
+            <div class="flex items-center gap-1.5 text-xs">
+              <span class="text-[var(--muted-foreground)]">타이머:</span>
+              ${[3, 2, 1].map(n => `
+                <button onclick="stopPlay(); setTimer(${n})"
+                  class="w-7 h-7 rounded-full font-bold border transition cursor-pointer ${timerVal === n
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent'
+                    : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)]'}">${n}</button>
+              `).join("")}
+            </div>
+          ` : ""}
+        `;
+
+        stage.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            ${DESIGNS.map(d => `
+              <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 flex flex-col items-center gap-3 hover:border-[var(--primary)] transition">
+                <div class="w-full flex items-center justify-between">
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)]">${d.badge}</span>
+                  <button onclick="openStrip('${d.id}')" class="text-[11px] font-semibold text-[var(--link)] hover:underline cursor-pointer">6컷 흐름 →</button>
+                </div>
+                <div class="phone cursor-pointer" onclick="openStrip('${d.id}')">
+                  ${renderScreenContent(d.id, activeScene, timerVal)}
+                </div>
+                <div class="w-full text-center space-y-1">
+                  <div class="text-sm font-bold">${d.name}</div>
+                  <div class="text-[11px] text-[var(--muted-foreground)] leading-snug">${d.vibe}</div>
+                  <div class="flex justify-center gap-1.5 pt-1">
+                    ${d.swatches.map(hex => `<span class="w-3.5 h-3.5 rounded-full border border-black/15" style="background:${hex}" title="${hex}"></span>`).join("")}
+                  </div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      } else {
+        sub.innerHTML = `
+          <div class="flex flex-wrap items-center gap-2">
+            ${DESIGNS.map(d => `
+              <button onclick="activeDesignId='${d.id}'; render();"
+                class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${activeDesignId === d.id
+                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent'
+                  : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:opacity-80'}">${d.name}</button>
+            `).join("")}
+          </div>
+        `;
+
+        const d = DESIGNS.find(x => x.id === activeDesignId) || DESIGNS[0];
+        const frames = [
+          { scene: "intro", t: 3, label: "1. 커버" },
+          { scene: "quiz", t: 3, label: "2. 퀴즈 (3초)" },
+          { scene: "quiz", t: 2, label: "3. 퀴즈 (2초)" },
+          { scene: "quiz", t: 1, label: "4. 퀴즈 (1초)" },
+          { scene: "answer", t: 0, label: "5. 정답 공개" },
+          { scene: "review", t: 0, label: "6. 10단어 복습" }
+        ];
+
+        stage.innerHTML = `
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)]">${d.badge}</span>
+                  <h2 class="text-base font-bold">${d.name}</h2>
+                </div>
+                <p class="text-xs text-[var(--muted-foreground)] mt-0.5">${d.vibe}</p>
+              </div>
+              <div class="flex items-center gap-1.5">
+                ${d.swatches.map(hex => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono text-[10.5px]"><span class="w-2.5 h-2.5 rounded-full border border-black/15" style="background:${hex}"></span>${hex}</span>`).join("")}
+              </div>
+            </div>
+
+            <div class="flex items-start gap-3.5 overflow-x-auto pb-2">
+              ${frames.map(f => `
+                <div class="flex flex-col items-center gap-2 shrink-0">
+                  <span class="text-[11px] font-bold text-[var(--muted-foreground)]">${f.label}</span>
+                  <div class="phone-sm">
+                    <div class="scale-inner">
+                      ${renderScreenContent(d.id, f.scene, f.t)}
+                    </div>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      }
+
+      document.getElementById("diffBody").innerHTML = DESIGNS.map(d => `
+        <tr class="hover:bg-[var(--background)]/60 cursor-pointer transition" onclick="openStrip('${d.id}')">
+          <td class="py-2.5 pr-4 font-bold whitespace-nowrap">${d.name}</td>
+          <td class="py-2.5 pr-4 text-[var(--muted-foreground)]">${d.timerDiff}</td>
+          <td class="py-2.5 pr-4 text-[var(--muted-foreground)]">${d.headerDiff}</td>
+          <td class="py-2.5 pr-4 text-[var(--muted-foreground)]">${d.reviewDiff}</td>
+          <td class="py-2.5 text-[var(--muted-foreground)]">${d.vibe}</td>
+        </tr>
+      `).join("");
+    }
+
+    render();
+  </script>
+</body>
+</html>

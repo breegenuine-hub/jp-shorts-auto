@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>일본어 단어 쇼츠 — 5가지 디자인 시안</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .phone-frame {
+      width: 248px;
+      height: 440px;
+      border-radius: 26px;
+      position: relative;
+      overflow: hidden;
+      flex-shrink: 0;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.16), 0 0 0 1px rgba(128, 128, 128, 0.22);
+      user-select: none;
+    }
+    .dot-grid {
+      background-image: radial-gradient(rgba(20, 20, 20, 0.08) 1px, transparent 1px);
+      background-size: 14px 14px;
+    }
+    .timer-ring {
+      transition: stroke-dashoffset 0.35s ease;
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.92); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .pop-in {
+      animation: popIn 0.22s ease-out;
+    }
+    .char-blend-warm {
+      mix-blend-mode: multiply;
+    }
+    .char-blend-pastel {
+      mix-blend-mode: multiply;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
+  <div class="max-w-7xl mx-auto px-5 py-6 space-y-6">
+
+    <!-- Header -->
+    <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-[var(--border)]">
+      <div class="space-y-1">
+        <div class="inline-flex items-center gap-2 text-xs font-medium text-[var(--muted-foreground)]">
+          <span class="px-2 py-0.5 rounded-full bg-[var(--card)] border border-[var(--border)]">1채널 쇼츠 UI 시안</span>
+          <span>9:16 · 퀴즈 타이머 + 복습 포맷</span>
+        </div>
+        <h1 class="text-xl font-bold tracking-tight">일본어 단어 쇼츠 디자인 5종 비교</h1>
+        <p class="text-xs text-[var(--muted-foreground)]">
+          레퍼런스(인트로 → 3·2·1 타이머 → 정답 공개 → 10단어 복습)의 구조를 유지하면서 캐릭터 결합형부터 극한 미니멀까지 5가지 무드로 변주했습니다.
+        </p>
+      </div>
+
+      <!-- Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="inline-flex rounded-lg bg-[var(--card)] border border-[var(--border)] p-1 text-xs">
+          <button id="btnViewCompare" onclick="setViewMode('compare')" class="px-3 py-1.5 rounded-md font-medium transition">5종 한눈에 비교</button>
+          <button id="btnViewStoryboard" onclick="setViewMode('storyboard')" class="px-3 py-1.5 rounded-md font-medium transition">4컷 스토리보드</button>
+        </div>
+
+        <button id="btnPlayTimer" onclick="togglePlay()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+          <span id="playIcon">▶</span>
+          <span id="playLabel">3-2-1-정답 재생</span>
+        </button>
+
+        <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs cursor-pointer">
+          <input id="chkSafeZone" type="checkbox" onchange="render()" class="accent-[var(--primary)]" />
+          <span>쇼츠 UI · 쇼핑 스티커 영역</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Sub-toolbar: Scene Switcher (Compare Mode) OR Theme Switcher (Storyboard Mode) -->
+    <div id="subToolbar" class="flex flex-wrap items-center justify-between gap-3"></div>
+
+    <!-- Main Gallery -->
+    <div id="stage"></div>
+
+    <!-- Summary Comparison Table -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-bold">5가지 디자인 안 비교 포인트</h2>
+        <span class="text-xs text-[var(--muted-foreground)]">카드를 클릭하면 4컷 전체 스토리보드로 전환됩니다</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs text-left border-collapse">
+          <thead>
+            <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+              <th class="py-2 pr-4 font-semibold">디자인 안</th>
+              <th class="py-2 pr-4 font-semibold">무드 & 타겟</th>
+              <th class="py-2 pr-4 font-semibold">캐릭터 비중</th>
+              <th class="py-2 pr-4 font-semibold">쇼핑 스티커 여백</th>
+              <th class="py-2 font-semibold">추천 이유 / 확장성</th>
+            </tr>
+          </thead>
+          <tbody id="comparisonRows" class="divide-y divide-[var(--border)]"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const CHAR_WARM = "data:image/jpeg;base64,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";
+
+    const CHAR_PASTEL = "data:image/jpeg;base64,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";
+
+    const WORDS_10 = [
+      { no: 1, kana: "ちゅうもん", kanji: "注文", ko: "주문" },
+      { no: 2, kana: "かいけい", kanji: "会計", ko: "계산 · 결제" },
+      { no: 3, kana: "もちかえり", kanji: "持ち帰り", ko: "포장" },
+      { no: 4, kana: "てんない", kanji: "店内", ko: "매장 식사" },
+      { no: 5, kana: "こおりなし", kanji: "氷なし", ko: "얼음 빼고" },
+      { no: 6, kana: "ホット", kanji: "", ko: "따뜻한 음료" },
+      { no: 7, kana: "アイス", kanji: "", ko: "차가운 음료" },
+      { no: 8, kana: "おすすめ", kanji: "", ko: "추천 메뉴" },
+      { no: 9, kana: "レシート", kanji: "", ko: "영수증" },
+      { no: 10, kana: "おかわり", kanji: "", ko: "리필 · 추가" }
+    ];
+
+    const THEMES = [
+      {
+        id: "warm-tutor",
+        badge: "추천 1안",
+        name: "크림 노트 + 미니 튜터",
+        en: "Warm Editorial + Anime",
+        mood: "따뜻한 일본 문구/단어장 감성 + 친근한 애니 튜터",
+        charLevel: "중 (하단 좌측 고정)",
+        stickerFit: "★★★★★ (우측 하단 넓은 여백)",
+        reason: "캐릭터 정체성과 심플 여백의 균형 최상. 추후 단어장·앱 브랜딩 직결.",
+        swatches: ["#FAF6EF", "#FFFFFF", "#E85D4A", "#1E293B"],
+        charImg: CHAR_WARM,
+        charBlend: "char-blend-warm",
+        introBg: "#FAF6EF",
+        quizBg: "#FAF6EF",
+        cardBg: "#FFFFFF",
+        cardBorder: "#ECE3D5",
+        accent: "#E85D4A",
+        accentSoft: "#FDECE9",
+        badgeBg: "#F6D57E",
+        badgeText: "#2D2418",
+        textMain: "#1E293B",
+        textMuted: "#78716C",
+        ctaBg: "#E85D4A",
+        ctaText: "#FFFFFF",
+        dotDone: "#E85D4A",
+        dotActive: "#1E293B",
+        dotIdle: "#DDD4C6",
+        hasDotGrid: false,
+        charStyle: "corner"
+      },
+      {
+        id: "pastel-anime",
+        badge: "캐릭터 강조",
+        name: "파스텔 애니 톡톡",
+        en: "Soft Kawaii Character",
+        mood: "애니 입문자 타겟 친화적 · 밝고 통통 튀는 톤",
+        charLevel: "상 (인트로+퀴즈 리액션)",
+        stickerFit: "★★★★☆ (우측 여백 확보)",
+        reason: "팬덤·구독 전환과 굿즈/앱 캐릭터 IP 확장에 가장 강력한 컨셉.",
+        swatches: ["#F5F0FF", "#7C3AED", "#EC4899", "#1F1B2E"],
+        charImg: CHAR_PASTEL,
+        charBlend: "char-blend-pastel",
+        introBg: "linear-gradient(180deg, #F5F0FF 0%, #FFF4FA 100%)",
+        quizBg: "#F5F0FF",
+        cardBg: "#FFFFFF",
+        cardBorder: "#E9DDFC",
+        accent: "#7C3AED",
+        accentSoft: "#EDE9FE",
+        badgeBg: "#FBCFE8",
+        badgeText: "#831843",
+        textMain: "#1F1B2E",
+        textMuted: "#7C7294",
+        ctaBg: "linear-gradient(90deg, #7C3AED, #EC4899)",
+        ctaText: "#FFFFFF",
+        dotDone: "#EC4899",
+        dotActive: "#7C3AED",
+        dotIdle: "#DDD6FE",
+        hasDotGrid: false,
+        charStyle: "featured"
+      },
+      {
+        id: "tokyo-pop",
+        badge: "레퍼런스 업그레이드",
+        name: "도쿄 팝 클린",
+        en: "Reference Upgrade Minimal",
+        mood: "올려주신 레퍼런스의 청량·선명함을 세련되게 정돈",
+        charLevel: "하 (미니 원형 아바타)",
+        stickerFit: "★★★★★ (최대 여백)",
+        reason: "검증된 포맷 구조 그대로 가독성·완성도 상승. 자동화 제작 속도 최상.",
+        swatches: ["#E6F0FB", "#FFFFFF", "#2563EB", "#EF4444"],
+        charImg: CHAR_WARM,
+        charBlend: "",
+        introBg: "#E6F0FB",
+        quizBg: "#FFFFFF",
+        cardBg: "#FFFFFF",
+        cardBorder: "#DCE7F5",
+        accent: "#EF4444",
+        accentSoft: "#FEE2E2",
+        badgeBg: "#FACC15",
+        badgeText: "#1E293B",
+        textMain: "#111827",
+        textMuted: "#6B7280",
+        ctaBg: "#EF4444",
+        ctaText: "#FFFFFF",
+        dotDone: "#EF4444",
+        dotActive: "#111827",
+        dotIdle: "#E5E7EB",
+        hasDotGrid: false,
+        charStyle: "avatar"
+      },
+      {
+        id: "midnight-study",
+        badge: "다크모드 차별화",
+        name: "나이트 스터디 다크",
+        en: "Dark Mode Focus",
+        mood: "밤 학습자 눈 피로 최소화 · 피드 속 압도적 대비",
+        charLevel: "하 (네온 링 아바타)",
+        stickerFit: "★★★★★ (고대비 여백)",
+        reason: "흰 배경 일색인 일본어 쇼츠 피드에서 1초 만에 시선 고정 효과.",
+        swatches: ["#0F1218", "#1B202C", "#2DD4BF", "#FB7185"],
+        charImg: CHAR_PASTEL,
+        charBlend: "",
+        introBg: "#0F1218",
+        quizBg: "#0F1218",
+        cardBg: "#1B202C",
+        cardBorder: "#2D3548",
+        accent: "#2DD4BF",
+        accentSoft: "rgba(45, 212, 191, 0.14)",
+        badgeBg: "#2DD4BF",
+        badgeText: "#0B1215",
+        textMain: "#F8FAFC",
+        textMuted: "#94A3B8",
+        ctaBg: "#FB7185",
+        ctaText: "#FFFFFF",
+        dotDone: "#2DD4BF",
+        dotActive: "#FFFFFF",
+        dotIdle: "#334155",
+        hasDotGrid: false,
+        charStyle: "avatar-dark",
+        isDark: true
+      },
+      {
+        id: "zen-press",
+        badge: "브랜딩·출판형",
+        name: "젠 프레스 미니멀",
+        en: "Japanese Editorial Minimal",
+        mood: "무인양품·일본어 사전 감성의 극한 미니멀 타이포",
+        charLevel: "없음 (도장·라인 심볼)",
+        stickerFit: "★★★★★ (여백 최적화)",
+        reason: "단어장 전자책·종이책·노션 템플릿 등 자체 상품 브랜딩과 100% 일치.",
+        swatches: ["#F9F9F7", "#FFFFFF", "#C83228", "#141414"],
+        charImg: null,
+        charBlend: "",
+        introBg: "#F9F9F7",
+        quizBg: "#F9F9F7",
+        cardBg: "#FFFFFF",
+        cardBorder: "#E5E5E0",
+        accent: "#C83228",
+        accentSoft: "#FBECEB",
+        badgeBg: "#141414",
+        badgeText: "#FFFFFF",
+        textMain: "#141414",
+        textMuted: "#737373",
+        ctaBg: "#C83228",
+        ctaText: "#FFFFFF",
+        dotDone: "#C83228",
+        dotActive: "#141414",
+        dotIdle: "#D4D4CE",
+        hasDotGrid: true,
+        charStyle: "none"
+      }
+    ];
+
+    let viewMode = "compare"; // 'compare' | 'storyboard'
+    let activeScene = "quiz"; // 'intro' | 'quiz' | 'answer' | 'review'
+    let activeThemeId = "warm-tutor";
+    let countdownVal = 3; // 3, 2, 1
+    let playInterval = null;
+
+    function setViewMode(mode) {
+      viewMode = mode;
+      render();
+    }
+
+    function setScene(scene) {
+      activeScene = scene;
+      if (scene === "quiz") countdownVal = 3;
+      render();
+    }
+
+    function setCountdown(val) {
+      activeScene = "quiz";
+      countdownVal = val;
+      render();
+    }
+
+    function selectThemeStoryboard(id) {
+      activeThemeId = id;
+      viewMode = "storyboard";
+      render();
+    }
+
+    function stopPlay() {
+      if (playInterval) {
+        clearInterval(playInterval);
+        playInterval = null;
+      }
+      document.getElementById("playIcon").textContent = "▶";
+      document.getElementById("playLabel").textContent = "3-2-1-정답 재생";
+    }
+
+    function togglePlay() {
+      if (playInterval) {
+        stopPlay();
+        return;
+      }
+      const steps = [
+        { scene: "quiz", val: 3 },
+        { scene: "quiz", val: 2 },
+        { scene: "quiz", val: 1 },
+        { scene: "answer", val: 0 },
+        { scene: "answer", val: 0 }
+      ];
+      let idx = 0;
+      document.getElementById("playIcon").textContent = "■";
+      document.getElementById("playLabel").textContent = "재생 중지";
+
+      const applyStep = () => {
+        const s = steps[idx];
+        activeScene = s.scene;
+        if (s.val > 0) countdownVal = s.val;
+        render();
+        idx = (idx + 1) % steps.length;
+      };
+      applyStep();
+      playInterval = setInterval(applyStep, 900);
+    }
+
+    function renderSafeZoneOverlay() {
+      if (!document.getElementById("chkSafeZone").checked) return "";
+      return `
+        <div class="absolute inset-0 pointer-events-none z-30">
+          <!-- Top UI zone -->
+          <div class="absolute top-0 left-0 right-0 h-[44px] bg-sky-500/15 border-b border-dashed border-sky-500/60 flex items-center justify-center">
+            <span class="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-sky-600/85 text-white">상단 쇼츠 UI 영역</span>
+          </div>
+          <!-- Right buttons rail -->
+          <div class="absolute right-0 top-[185px] bottom-[72px] w-[36px] bg-amber-500/15 border-l border-dashed border-amber-500/70 flex flex-col items-center justify-center gap-2">
+            <div class="w-4 h-4 rounded-full bg-amber-500/40"></div>
+            <div class="w-4 h-4 rounded-full bg-amber-500/40"></div>
+            <div class="w-4 h-4 rounded-full bg-amber-500/40"></div>
+          </div>
+          <!-- Shopping sticker reserved box -->
+          <div class="absolute right-[42px] bottom-[84px] w-[78px] h-[44px] rounded-lg bg-emerald-500/15 border border-dashed border-emerald-500 flex items-center justify-center text-center leading-tight">
+            <span class="text-[8.5px] font-bold text-emerald-700 bg-white/90 px-1 py-0.5 rounded">쇼핑 스티커<br/>예약 여백</span>
+          </div>
+          <!-- Bottom caption zone -->
+          <div class="absolute bottom-0 left-0 right-0 h-[66px] bg-rose-500/15 border-t border-dashed border-rose-500/60 flex items-center justify-center">
+            <span class="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-rose-600/85 text-white">하단 채널명·제목 영역</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderBottomFakeShortsBar(isDark) {
+      return `
+        <div class="absolute bottom-0 left-0 right-0 h-[56px] px-3 pb-2.5 flex flex-col justify-end pointer-events-none z-20"
+             style="background: linear-gradient(to top, rgba(0,0,0,${isDark ? '0.65' : '0.32'}), transparent);">
+          <div class="flex items-center gap-1.5 mb-0.5">
+            <div class="w-4 h-4 rounded-full bg-white/90 flex items-center justify-center text-[8px] font-bold text-slate-900">JP</div>
+            <span class="text-[9px] font-medium text-white/95 drop-shadow">@daily_jp_quiz</span>
+            <span class="text-[8px] font-semibold bg-black/80 text-white px-1.5 py-0.5 rounded-full">구독</span>
+          </div>
+          <div class="text-[8.5px] text-white/90 truncate drop-shadow">왕초보 일본어 카페 필수 단어 10개 Day 01 #일본어 #shorts</div>
+        </div>
+      `;
+    }
+
+    function renderProgressDots(t, activeIdx = 1) {
+      let dots = "";
+      for (let i = 0; i < 10; i++) {
+        let color = t.dotIdle;
+        if (i < activeIdx) color = t.dotDone;
+        else if (i === activeIdx) color = t.dotActive;
+        dots += `<span class="inline-block w-1.5 h-1.5 rounded-full" style="background:${color}"></span>`;
+      }
+      return `<div class="flex items-center justify-center gap-1.5">${dots}</div>`;
+    }
+
+    function renderCharacterCorner(t, bubbleText) {
+      if (t.charStyle === "corner") {
+        return `
+          <div class="absolute left-2.5 bottom-[60px] flex items-end gap-1.5 z-10">
+            <img src="${t.charImg}" alt="tutor" class="w-[74px] h-[74px] object-cover rounded-2xl ${t.charBlend}" />
+            <div class="mb-9 px-2 py-1 rounded-xl rounded-bl-sm text-[9px] font-semibold shadow-sm"
+                 style="background:${t.cardBg}; border:1px solid ${t.cardBorder}; color:${t.textMain};">
+              ${bubbleText}
+            </div>
+          </div>
+        `;
+      }
+      if (t.charStyle === "featured") {
+        return `
+          <div class="absolute left-2 bottom-[58px] flex items-end gap-1.5 z-10">
+            <img src="${t.charImg}" alt="tutor" class="w-[82px] h-[82px] object-cover rounded-2xl ${t.charBlend}" />
+            <div class="mb-10 px-2.5 py-1 rounded-2xl rounded-bl-sm text-[9px] font-bold shadow-sm"
+                 style="background:${t.cardBg}; border:1.5px solid ${t.accent}33; color:${t.accent};">
+              ${bubbleText}
+            </div>
+          </div>
+        `;
+      }
+      if (t.charStyle === "avatar" || t.charStyle === "avatar-dark") {
+        const ring = t.isDark ? `border:2px solid ${t.accent};` : `border:2px solid ${t.cardBorder};`;
+        return `
+          <div class="absolute left-3.5 bottom-[64px] flex items-center gap-1.5 z-10">
+            <img src="${t.charImg}" alt="tutor" class="w-8 h-8 rounded-full object-cover shadow-sm" style="${ring}" />
+            <span class="text-[9px] font-semibold px-2 py-0.5 rounded-full" style="background:${t.accentSoft}; color:${t.accent};">${bubbleText}</span>
+          </div>
+        `;
+      }
+      return "";
+    }
+
+    function renderPhoneScreen(t, scene, timerNum) {
+      const gridClass = t.hasDotGrid ? "dot-grid" : "";
+      const bg = scene === "intro" ? t.introBg : t.quizBg;
+      let inner = "";
+
+      if (scene === "intro") {
+        const introChar = (t.charStyle === "corner" || t.charStyle === "featured")
+          ? `<img src="${t.charImg}" alt="tutor" class="w-[76px] h-[76px] object-cover mx-auto -mt-1 ${t.charBlend}" />`
+          : (t.charStyle === "avatar" || t.charStyle === "avatar-dark")
+            ? `<div class="flex justify-center mt-1"><img src="${t.charImg}" alt="tutor" class="w-10 h-10 rounded-full object-cover" style="border:2px solid ${t.accent}" /></div>`
+            : `<div class="w-7 h-7 mx-auto mt-1 rounded border flex items-center justify-center text-[10px] font-bold" style="border-color:${t.accent}; color:${t.accent};">日</div>`;
+
+        inner = `
+          <div class="h-full flex flex-col items-center pt-[46px] pb-[64px] px-4 text-center justify-between">
+            <div class="space-y-1.5">
+              <span class="inline-block px-3 py-1 rounded-full text-[10px] font-bold tracking-tight"
+                    style="background:${t.badgeBg}; color:${t.badgeText};">
+                왕초보 Day 01
+              </span>
+              <div class="text-[17px] font-extrabold leading-tight tracking-tight" style="color:${t.textMain};">
+                일본 카페 필수 단어
+              </div>
+              <div class="text-[32px] font-black leading-none tracking-tight" style="color:${t.id === 'tokyo-pop' ? '#2563EB' : t.accent};">
+                10개
+              </div>
+            </div>
+
+            <div class="w-full rounded-2xl py-4 px-3 shadow-sm"
+                 style="background:${t.cardBg}; border:1px solid ${t.cardBorder};">
+              <div class="text-[9px] font-medium mb-0.5" style="color:${t.textMuted};">もちかえり</div>
+              <div class="text-[28px] font-black tracking-tight leading-tight" style="color:${t.textMain};">持ち帰り</div>
+              <div class="text-[10.5px] font-bold mt-1.5" style="color:${t.id === 'tokyo-pop' ? '#2563EB' : t.accent};">
+                3초 안에 맞혀보세요!
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              ${introChar}
+              <div class="text-[10.5px] font-bold" style="color:${t.textMuted};">#일본여행 · 카페편</div>
+            </div>
+          </div>
+        `;
+      } else if (scene === "quiz") {
+        const dashTotal = 163.36;
+        const dashOffset = dashTotal * (1 - timerNum / 3);
+        const timerColor = t.id === "midnight-study" ? "#FB7185" : t.accent;
+        inner = `
+          <div class="h-full flex flex-col pt-[42px] pb-[64px] px-4">
+            <!-- Slim header -->
+            <div class="flex items-center justify-between pb-1.5 text-[10px] font-bold border-b"
+                 style="border-color:${t.cardBorder};">
+              <span style="color:${t.accent};">왕초보 Day 01 단어</span>
+              <span style="color:${t.textMuted};">3 / 10</span>
+            </div>
+
+            <!-- Main quiz body -->
+            <div class="flex-1 flex flex-col items-center justify-center -mt-4 space-y-2.5">
+              <div class="text-[11px] font-medium" style="color:${t.textMuted};">もちかえり</div>
+              <div class="text-[32px] font-black tracking-tight leading-none" style="color:${t.textMain};">持ち帰り</div>
+              <div class="text-[12px] font-semibold" style="color:${t.textMuted};">뜻은?</div>
+
+              <!-- Circular Countdown Ring -->
+              <div class="relative w-[62px] h-[62px] flex items-center justify-center mt-1">
+                <svg class="w-[62px] h-[62px] -rotate-90" viewBox="0 0 60 60">
+                  <circle cx="30" cy="30" r="26" fill="none" stroke="${t.cardBorder}" stroke-width="3.5" />
+                  <circle cx="30" cy="30" r="26" fill="none" stroke="${timerColor}" stroke-width="3.5"
+                          stroke-linecap="round" stroke-dasharray="${dashTotal}" stroke-dashoffset="${dashOffset}"
+                          class="timer-ring" />
+                </svg>
+                <span class="absolute text-[24px] font-extrabold tabular-nums" style="color:${timerColor};">${timerNum}</span>
+              </div>
+
+              <div class="pt-1">${renderProgressDots(t, 2)}</div>
+            </div>
+
+            ${renderCharacterCorner(t, timerNum === 1 ? "거의 다 왔어요!" : "카페에서 자주 써요")}
+          </div>
+        `;
+      } else if (scene === "answer") {
+        inner = `
+          <div class="h-full flex flex-col pt-[42px] pb-[64px] px-4">
+            <div class="flex items-center justify-between pb-1.5 text-[10px] font-bold border-b"
+                 style="border-color:${t.cardBorder};">
+              <span style="color:${t.accent};">왕초보 Day 01 단어</span>
+              <span style="color:${t.textMuted};">3 / 10</span>
+            </div>
+
+            <div class="flex-1 flex flex-col items-center justify-center -mt-4 space-y-2.5 pop-in">
+              <div class="text-[11px] font-medium" style="color:${t.textMuted};">もちかえり</div>
+              <div class="text-[30px] font-black tracking-tight leading-none" style="color:${t.textMain};">持ち帰り</div>
+
+              <!-- Answer reveal card -->
+              <div class="w-full rounded-2xl py-3 px-3 text-center shadow-sm"
+                   style="background:${t.cardBg}; border:1.5px solid ${t.accent};">
+                <span class="inline-block text-[9px] font-bold px-2 py-0.5 rounded-full mb-1"
+                      style="background:${t.accentSoft}; color:${t.accent};">정답</span>
+                <div class="text-[20px] font-extrabold leading-tight" style="color:${t.textMain};">포장 · 테이크아웃</div>
+                <div class="text-[9.5px] mt-1 font-medium" style="color:${t.textMuted};">예) 持ち帰りでお願いします</div>
+              </div>
+
+              <div class="pt-1">${renderProgressDots(t, 2)}</div>
+            </div>
+
+            ${renderCharacterCorner(t, "딩동댕! 맞히셨나요?")}
+          </div>
+        `;
+      } else if (scene === "review") {
+        const rows = WORDS_10.map(w => `
+          <div class="flex items-baseline justify-between py-[2.5px] leading-tight">
+            <div class="flex items-baseline gap-2 min-w-0">
+              <span class="w-3.5 text-right text-[9px] font-bold tabular-nums shrink-0" style="color:${t.accent};">${w.no}</span>
+              <div class="truncate">
+                <span class="text-[10.5px] font-extrabold" style="color:${t.textMain};">${w.kana}</span>
+                ${w.kanji ? `<span class="text-[8.5px] ml-1" style="color:${t.textMuted};">${w.kanji}</span>` : ""}
+              </div>
+            </div>
+            <span class="text-[10px] font-semibold shrink-0 ml-2" style="color:${t.textMain};">${w.ko}</span>
+          </div>
+        `).join("");
+
+        inner = `
+          <div class="h-full flex flex-col pt-[40px] pb-[60px] px-4 justify-between">
+            <div>
+              <div class="flex items-center justify-between pb-1.5 mb-2 text-[10px] font-bold border-b"
+                   style="border-color:${t.cardBorder};">
+                <span style="color:${t.accent};">왕초보 Day 01 복습</span>
+                <span style="color:${t.textMuted}; font-weight:500;">캡처해서 외우기</span>
+              </div>
+              <div class="space-y-0.5">${rows}</div>
+            </div>
+
+            <div class="w-full py-2 px-3 rounded-full text-center text-[9.5px] font-bold shadow-sm"
+                 style="background:${t.ctaBg}; color:${t.ctaText};">
+              구독하시면 매일 30초 일본어 공부할 수 있어요
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="phone-frame ${gridClass}" style="background:${bg};">
+          ${inner}
+          ${renderBottomFakeShortsBar(!!t.isDark)}
+          ${renderSafeZoneOverlay()}
+        </div>
+      `;
+    }
+
+    function render() {
+      // Update top mode buttons
+      const activeCls = "bg-[var(--primary)] text-[var(--primary-foreground)]";
+      const idleCls = "text-[var(--muted-foreground)] hover:text-[var(--foreground)]";
+      document.getElementById("btnViewCompare").className = `px-3 py-1.5 rounded-md font-medium transition cursor-pointer ${viewMode === 'compare' ? activeCls : idleCls}`;
+      document.getElementById("btnViewStoryboard").className = `px-3 py-1.5 rounded-md font-medium transition cursor-pointer ${viewMode === 'storyboard' ? activeCls : idleCls}`;
+
+      const sub = document.getElementById("subToolbar");
+      const stage = document.getElementById("stage");
+
+      if (viewMode === "compare") {
+        const scenes = [
+          { id: "intro", label: "1. 인트로 커버" },
+          { id: "quiz", label: "2. 퀴즈 타이머" },
+          { id: "answer", label: "3. 정답 공개" },
+          { id: "review", label: "4. 10단어 복습" }
+        ];
+        const sceneBtns = scenes.map(s => `
+          <button onclick="stopPlay(); setScene('${s.id}')"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${activeScene === s.id
+              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent'
+              : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:opacity-80'}">
+            ${s.label}
+          </button>
+        `).join("");
+
+        const timerBtns = activeScene === "quiz" ? `
+          <div class="flex items-center gap-1.5 text-xs">
+            <span class="text-[var(--muted-foreground)]">타이머 초:</span>
+            ${[3, 2, 1].map(n => `
+              <button onclick="stopPlay(); setCountdown(${n})"
+                class="w-7 h-7 rounded-full font-bold border transition cursor-pointer ${countdownVal === n
+                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent'
+                  : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)]'}">${n}</button>
+            `).join("")}
+          </div>
+        ` : "";
+
+        sub.innerHTML = `<div class="flex flex-wrap items-center gap-2">${sceneBtns}</div>${timerBtns}`;
+
+        stage.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5">
+            ${THEMES.map((t, idx) => `
+              <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 flex flex-col items-center gap-3 hover:border-[var(--primary)] transition">
+                <div class="w-full flex items-center justify-between gap-2">
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)]">안 ${idx + 1} · ${t.badge}</span>
+                  <button onclick="selectThemeStoryboard('${t.id}')" class="text-[11px] font-semibold text-[var(--link)] hover:underline cursor-pointer">4컷 보기 →</button>
+                </div>
+                <div class="cursor-pointer" onclick="selectThemeStoryboard('${t.id}')" title="클릭해서 4컷 스토리보드 보기">
+                  ${renderPhoneScreen(t, activeScene, countdownVal)}
+                </div>
+                <div class="w-full space-y-1 text-center">
+                  <div class="text-sm font-bold">${t.name}</div>
+                  <div class="text-[11px] text-[var(--muted-foreground)] leading-snug">${t.mood}</div>
+                  <div class="flex items-center justify-center gap-1.5 pt-1">
+                    ${t.swatches.map(hex => `<span class="w-4 h-4 rounded-full border border-black/15" style="background:${hex}" title="${hex}"></span>`).join("")}
+                  </div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      } else {
+        const themeBtns = THEMES.map((t, idx) => `
+          <button onclick="activeThemeId='${t.id}'; render();"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${activeThemeId === t.id
+              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent'
+              : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:opacity-80'}">
+            안 ${idx + 1}. ${t.name}
+          </button>
+        `).join("");
+
+        sub.innerHTML = `<div class="flex flex-wrap items-center gap-2">${themeBtns}</div>`;
+
+        const t = THEMES.find(x => x.id === activeThemeId) || THEMES[0];
+        const frames = [
+          { scene: "intro", title: "① 인트로 · 훅 (0~2초)", sub: "Day 배지 + 주제 + 첫 단어 미리보기" },
+          { scene: "quiz", title: `② 퀴즈 · 타이머 (${countdownVal}초)`, sub: "큰 일본어 + 원형 카운트다운 + 진행 점" },
+          { scene: "answer", title: "③ 정답 공개", sub: "한국어 뜻 + 짧은 실전 예문 1줄" },
+          { scene: "review", title: "④ 10단어 전체 복습", sub: "캡처 유도 + 하단 구독 CTA 필 버튼" }
+        ];
+
+        stage.innerHTML = `
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-5">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-[var(--border)]">
+              <div class="space-y-1">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)]">${t.badge}</span>
+                  <h2 class="text-base font-bold">${t.name} <span class="text-xs font-normal text-[var(--muted-foreground)]">(${t.en})</span></h2>
+                </div>
+                <p class="text-xs text-[var(--muted-foreground)]">${t.mood} — ${t.reason}</p>
+              </div>
+              <div class="flex items-center gap-2 text-xs">
+                <span class="text-[var(--muted-foreground)]">팔레트:</span>
+                ${t.swatches.map(hex => `
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono text-[11px]">
+                    <span class="w-2.5 h-2.5 rounded-full border border-black/15" style="background:${hex}"></span>${hex}
+                  </span>
+                `).join("")}
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 justify-items-center">
+              ${frames.map(f => `
+                <div class="flex flex-col items-center gap-2.5">
+                  <div class="text-center">
+                    <div class="text-xs font-bold">${f.title}</div>
+                    <div class="text-[11px] text-[var(--muted-foreground)]">${f.sub}</div>
+                  </div>
+                  ${renderPhoneScreen(t, f.scene, countdownVal)}
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      }
+
+      // Comparison Table
+      document.getElementById("comparisonRows").innerHTML = THEMES.map((t, idx) => `
+        <tr class="hover:bg-[var(--background)]/60 cursor-pointer transition" onclick="selectThemeStoryboard('${t.id}')">
+          <td class="py-2.5 pr-4 font-bold whitespace-nowrap">
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full" style="background:${t.accent}"></span>
+              안 ${idx + 1}. ${t.name}
+            </span>
+          </td>
+          <td class="py-2.5 pr-4 text-[var(--muted-foreground)]">${t.mood}</td>
+          <td class="py-2.5 pr-4 whitespace-nowrap">${t.charLevel}</td>
+          <td class="py-2.5 pr-4 whitespace-nowrap">${t.stickerFit}</td>
+          <td class="py-2.5 text-[var(--muted-foreground)]">${t.reason}</td>
+        </tr>
+      `).join("");
+    }
+
+    render();
+  </script>
+</body>
+</html>

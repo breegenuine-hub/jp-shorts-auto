@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>10초 AI 애니 + 타이머 퀴즈 — 블랙 프레임 쇼츠 UI 3종</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .shorts-phone {
+      width: 266px;
+      height: 472px;
+      border-radius: 28px;
+      background: #000000;
+      position: relative;
+      overflow: hidden;
+      flex-shrink: 0;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(255, 255, 255, 0.14);
+      user-select: none;
+    }
+    .sub-stroke {
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95), 0 0 2px rgba(0, 0, 0, 1);
+    }
+    @keyframes floatBokeh {
+      0%, 100% { transform: translateY(0px) scale(1); opacity: 0.55; }
+      50% { transform: translateY(-6px) scale(1.12); opacity: 0.9; }
+    }
+    .bokeh { animation: floatBokeh 3.2s ease-in-out infinite; }
+    @keyframes popIn {
+      from { transform: scale(0.94); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+    .pop-in { animation: popIn 0.22s ease-out; }
+    @keyframes slideUp {
+      from { transform: translateY(12px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .slide-up { animation: slideUp 0.24s ease-out; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
+  <div class="max-w-7xl mx-auto px-5 py-6 space-y-6">
+
+    <!-- Header -->
+    <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-[var(--border)]">
+      <div class="space-y-1">
+        <div class="inline-flex items-center gap-2 text-xs font-medium text-[var(--muted-foreground)]">
+          <span class="px-2 py-0.5 rounded-full bg-[var(--card)] border border-[var(--border)]">블랙 레터박스 쇼츠 프레임</span>
+          <span>전반 10초 AI 애니 → 후반 20초 타이머 단어 퀴즈</span>
+        </div>
+        <h1 class="text-xl font-bold tracking-tight">10초 애니 + 후반 퀴즈 전환 UI 3종 비교</h1>
+        <p class="text-xs text-[var(--muted-foreground)]">
+          올려주신 블랙 프레임(상단 2줄 굵은 타이틀 + 중앙 16:9 영상창 + 하단 로고)을 그대로 유지하면서, <strong>10초 애니메이션이 끝난 뒤 퀴즈로 넘어가는 3가지 UI 연출</strong>을 비교합니다.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="togglePlayback()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+          <span id="playIcon">▶</span>
+          <span id="playText">30초 전체 흐름 자동 재생</span>
+        </button>
+
+        <label class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs cursor-pointer">
+          <input id="chkSafe" type="checkbox" onchange="render()" class="accent-[var(--primary)]" />
+          <span>쇼츠 UI · 쇼핑 스티커 영역</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Interactive 30s Timeline Scrubber -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="text-xs font-bold">타임라인 구간 선택 (3종 동시 전환)</div>
+        <div id="stepDesc" class="text-xs text-[var(--muted-foreground)]"></div>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2" id="timelineButtons"></div>
+    </div>
+
+    <!-- 3 Transition Variants Side-by-Side -->
+    <div id="gallery" class="grid grid-cols-1 lg:grid-cols-3 gap-6"></div>
+
+    <!-- Pipeline Summary Strip -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4">
+      <div class="text-xs font-bold mb-2.5">이 포맷의 제작 역할 분담 (10초 수동 고퀄 + 20초 자동화)</div>
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+        <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1">
+          <div class="font-bold text-indigo-400">STEP 1 · 대본 & 키프레임</div>
+          <div class="text-[var(--muted-foreground)] leading-relaxed">핵심 단어 3~4개가 들어간 10초 일본어 대화 2~3컷 작성 + 고정 캐릭터 16:9 이미지 2장 생성</div>
+        </div>
+        <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1">
+          <div class="font-bold text-amber-400">STEP 2 · 10초 AI 애니메이션</div>
+          <div class="text-[var(--muted-foreground)] leading-relaxed">DomoAI / Kling / Veo 등에 이미지 2장 넣어 5초 클립 × 2개 생성 + 일본어 음성/립싱크</div>
+        </div>
+        <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1">
+          <div class="font-bold text-emerald-400">STEP 3 · 블랙 프레임 합성</div>
+          <div class="text-[var(--muted-foreground)] leading-relaxed">상단 2줄 타이틀 + 중앙 16:9 애니 + 대사 자막 + 하단 브랜드 로고를 9:16 캔버스에 배치</div>
+        </div>
+        <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1">
+          <div class="font-bold text-rose-400">STEP 4 · 후반 20초 퀴즈 자동</div>
+          <div class="text-[var(--muted-foreground)] leading-relaxed">애니에서 나온 단어 3~4개를 타이머 퀴즈 + 복습 카드로 자동 생성해 뒤에 이어 붙이기(ffmpeg)</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const STEPS = [
+      { id: "ani1", time: "0:00 ~ 0:05", label: "애니 컷 1 (점원)", desc: "0~5초: 16:9 AI 애니메이션 재생. 점원 대사 속 핵심 단어(店内)를 자막에서 파스텔 컬러로 강조." },
+      { id: "ani2", time: "0:05 ~ 0:10", label: "애니 컷 2 (손님)", desc: "5~10초: 손님 대답 컷. 핵심 단어(持ち帰り · 氷なし) 등장 후 바로 퀴즈로 연결." },
+      { id: "q3",   time: "0:10 ~ 0:12", label: "퀴즈 타이머 (3초)", desc: "10~13초: 방금 애니에서 나온 '持ち帰り' 단어 퀴즈 시작 (카운트다운 3)." },
+      { id: "q1",   time: "0:12 ~ 0:14", label: "퀴즈 타이머 (1초)", desc: "13~14초: 타이머 막바지! 긴장감 유지하며 정답 직전 컷." },
+      { id: "ans",  time: "0:14 ~ 0:17", label: "정답 공개", desc: "14~17초: '포장 · 테이크아웃' 정답 공개 + 방금 애니 대사 한 줄 복기." },
+      { id: "rev",  time: "0:25 ~ 0:30", label: "복습 카드", desc: "25~30초: 10초 애니에 나온 3단어 한 화면 복습 + 댓글 점수 인증 유도." }
+    ];
+
+    const VARIANTS = [
+      {
+        id: "overlay",
+        badge: "전환 안 A · 추천",
+        title: "중앙 16:9 블러 오버레이형",
+        subtitle: "프레임이 전혀 안 깨지고 가장 영화 같은 전환",
+        pros: "상단 타이틀·중앙 영상창·하단 로고 위치가 30초 내내 고정되어 시각적 피로가 0에 가까움. 방금 본 애니 컷이 뒤에 블러로 남아 단어 맥락이 바로 떠오름.",
+        sticker: "하단 블랙 영역 우측에 쇼핑 스티커 공간 넉넉함"
+      },
+      {
+        id: "split",
+        badge: "전환 안 B · 맥락 최강",
+        title: "상단 씬 리플레이 + 하단 퀴즈형",
+        subtitle: "애니 컷이 계속 돌면서 하단 블랙 영역에 퀴즈 등장",
+        pros: "시청자가 캐릭터의 표정·카페 상황을 눈으로 보면서 하단 퀴즈를 풀기 때문에 기억 정착률이 가장 높음. 10초 애니의 퀄리티를 30초 내내 활용.",
+        sticker: "중앙 씬과 하단 퀴즈 사이 컴팩트 배치 가능"
+      },
+      {
+        id: "choice",
+        badge: "전환 안 C · 참여 폭발",
+        title: "스틸컷 + 하단 2지선다 버튼형",
+        subtitle: "중앙에 단어 스냅샷, 하단 블랙 영역에 A/B 선택지",
+        pros: "단순 '뜻은?' 대신 2지선다 버튼을 하단 블랙 여백에 딱 맞게 채워 시청자가 즉각 선택하게 유도. 완시청률과 댓글 참여에 가장 유리.",
+        sticker: "복습 카드 구간에 쇼핑 스티커 노출 권장"
+      }
+    ];
+
+    const REVIEW_WORDS = [
+      { ja: "店内", kana: "てんない", ko: "매장 식사" },
+      { ja: "持ち帰り", kana: "もちかえり", ko: "포장 · 테이크아웃" },
+      { ja: "氷なし", kana: "こおりなし", ko: "얼음 빼고" }
+    ];
+
+    let activeStepIdx = 0;
+    let playTimer = null;
+
+    function selectStep(idx) {
+      activeStepIdx = idx;
+      render();
+    }
+
+    function stopPlayback() {
+      if (playTimer) { clearInterval(playTimer); playTimer = null; }
+      document.getElementById("playIcon").textContent = "▶";
+      document.getElementById("playText").textContent = "30초 전체 흐름 자동 재생";
+    }
+
+    function togglePlayback() {
+      if (playTimer) { stopPlayback(); return; }
+      document.getElementById("playIcon").textContent = "■";
+      document.getElementById("playText").textContent = "자동 재생 중지";
+      const tick = () => {
+        render();
+        activeStepIdx = (activeStepIdx + 1) % STEPS.length;
+      };
+      tick();
+      playTimer = setInterval(tick, 1400);
+    }
+
+    /* Stylized sunlit 16:9 Tokyo Cafe anime viewport (visual placeholder for user's AI anime clip) */
+    function renderAnimeScene(sceneType, blurred = false, compact = false) {
+      const isCut2 = sceneType === "ani2" || sceneType === "q3" || sceneType === "q1" || sceneType === "ans";
+      const hClass = compact ? "h-[132px]" : "h-[156px]";
+      const blurStyle = blurred ? "filter: blur(5px) brightness(0.42); transform: scale(1.06);" : "";
+
+      const subtitleHtml = (!blurred && (sceneType === "ani1" || sceneType === "ani2")) ? `
+        <div class="absolute bottom-2.5 left-2 right-2 text-center z-10 pointer-events-none">
+          ${sceneType === "ani1" ? `
+            <div class="text-[11px] font-extrabold text-white sub-stroke leading-snug">
+              「<span class="text-[#D4C5FF]">店内</span>でお召し上がりですか？」
+            </div>
+            <div class="text-[9.5px] font-bold text-white/90 sub-stroke">매장에서 드시고 가시나요?</div>
+          ` : `
+            <div class="text-[11px] font-extrabold text-white sub-stroke leading-snug">
+              「<span class="text-[#FDE047]">持ち帰り</span>で、<span class="text-[#6EE7B7]">氷なし</span>で！」
+            </div>
+            <div class="text-[9.5px] font-bold text-white/90 sub-stroke">포장으로, 얼음 빼고 주세요!</div>
+          `}
+        </div>
+      ` : "";
+
+      return `
+        <div class="w-full ${hClass} relative overflow-hidden bg-slate-900">
+          <!-- Animated cinematic anime cafe SVG backdrop -->
+          <div class="absolute inset-0 transition-all duration-300" style="${blurStyle}">
+            <svg viewBox="0 0 320 180" class="w-full h-full object-cover" preserveAspectRatio="xMidYMid slice">
+              <defs>
+                <linearGradient id="cafeSky_${sceneType}_${blurred}" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="${isCut2 ? '#2B1F3A' : '#3B2620'}"/>
+                  <stop offset="48%" stop-color="${isCut2 ? '#8B5E6F' : '#C97B4B'}"/>
+                  <stop offset="100%" stop-color="${isCut2 ? '#F5C18A' : '#FBE0A3'}"/>
+                </linearGradient>
+                <linearGradient id="sunBeam" x1="0" y1="0" x2="0.8" y2="1">
+                  <stop offset="0%" stop-color="#FFF7D6" stop-opacity="0.45"/>
+                  <stop offset="100%" stop-color="#FFF7D6" stop-opacity="0"/>
+                </linearGradient>
+              </defs>
+              <!-- Warm interior / window light -->
+              <rect width="320" height="180" fill="url(#cafeSky_${sceneType}_${blurred})"/>
+              <!-- Window panes -->
+              <rect x="18" y="14" width="110" height="96" rx="4" fill="#FFF4D2" fill-opacity="0.28" stroke="#FFFFFF" stroke-opacity="0.25"/>
+              <line x1="73" y1="14" x2="73" y2="110" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2"/>
+              <line x1="18" y1="62" x2="128" y2="62" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2"/>
+              <!-- Sunbeam -->
+              <polygon points="20,14 128,14 235,180 85,180" fill="url(#sunBeam)"/>
+              <!-- Cafe menu board & espresso bar silhouette -->
+              <rect x="195" y="20" width="95" height="58" rx="4" fill="#1F1A1D" fill-opacity="0.65"/>
+              <line x1="208" y1="36" x2="275" y2="36" stroke="#F6D57E" stroke-opacity="0.6" stroke-width="2.5"/>
+              <line x1="208" y1="48" x2="262" y2="48" stroke="#FFFFFF" stroke-opacity="0.4" stroke-width="2"/>
+              <line x1="208" y1="60" x2="250" y2="60" stroke="#FFFFFF" stroke-opacity="0.3" stroke-width="2"/>
+              <!-- Counter -->
+              <rect x="0" y="132" width="320" height="48" fill="#2A1C19" fill-opacity="0.88"/>
+              <rect x="0" y="130" width="320" height="4" fill="#E6B98A" fill-opacity="0.6"/>
+              <!-- Stylized Anime Character Silhouette (Rim-lit) -->
+              ${isCut2 ? `
+                <!-- Guest holding iced coffee -->
+                <circle cx="158" cy="76" r="24" fill="#FFE6D5" stroke="#2D1E2F" stroke-width="2"/>
+                <path d="M132 76 C132 45, 184 45, 184 78 C180 62, 168 55, 158 57 C146 55, 136 62, 132 76 Z" fill="#27243A"/>
+                <path d="M124 134 C126 106, 190 106, 192 134 Z" fill="#4F46E5" stroke="#2D1E2F" stroke-width="2"/>
+                <!-- Paper cup -->
+                <polygon points="205,102 225,102 222,130 208,130" fill="#FFFFFF" stroke="#2D1E2F" stroke-width="1.5"/>
+                <rect x="206" y="110" width="18" height="8" fill="#C49A6C"/>
+                <line x1="215" y1="92" x2="215" y2="102" stroke="#10B981" stroke-width="2.5"/>
+              ` : `
+                <!-- Barista smiling at counter -->
+                <circle cx="164" cy="74" r="24" fill="#FFE8D6" stroke="#2D1E2F" stroke-width="2"/>
+                <path d="M138 78 C136 42, 192 42, 190 80 C185 60, 172 56, 164 58 C152 56, 142 62, 138 78 Z" fill="#3B2520"/>
+                <path d="M132 134 C135 104, 193 104, 196 134 Z" fill="#FAF6EF" stroke="#2D1E2F" stroke-width="2"/>
+                <rect x="148" y="108" width="32" height="26" rx="3" fill="#6B4226"/>
+              `}
+              <!-- Bokeh particles -->
+              <circle cx="52" cy="48" r="8" fill="#FFF8DC" fill-opacity="0.35" class="bokeh"/>
+              <circle cx="105" cy="92" r="5" fill="#FFE4B5" fill-opacity="0.45" class="bokeh"/>
+              <circle cx="268" cy="108" r="7" fill="#FFF8DC" fill-opacity="0.3" class="bokeh"/>
+            </svg>
+          </div>
+
+          <!-- Top-left clip tag -->
+          ${!blurred ? `
+            <div class="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/55 backdrop-blur text-[8px] font-mono text-white/85 flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse"></span>
+              AI ANIME 16:9 (${sceneType === 'ani1' ? '0:03' : sceneType === 'ani2' ? '0:08' : 'REPLAY'})
+            </div>
+          ` : ''}
+
+          ${subtitleHtml}
+        </div>
+      `;
+    }
+
+    function renderSafeOverlay() {
+      if (!document.getElementById("chkSafe").checked) return "";
+      return `
+        <div class="absolute inset-0 pointer-events-none z-30">
+          <div class="absolute top-0 left-0 right-0 h-[42px] bg-sky-500/20 border-b border-dashed border-sky-400 flex items-center justify-center">
+            <span class="text-[8.5px] font-bold px-1.5 py-0.5 rounded bg-sky-600 text-white">상단 쇼츠 UI</span>
+          </div>
+          <div class="absolute right-0 top-[210px] bottom-[68px] w-[36px] bg-amber-500/20 border-l border-dashed border-amber-400 flex flex-col items-center justify-center gap-2">
+            <div class="w-3.5 h-3.5 rounded-full bg-amber-400/60"></div>
+            <div class="w-3.5 h-3.5 rounded-full bg-amber-400/60"></div>
+            <div class="w-3.5 h-3.5 rounded-full bg-amber-400/60"></div>
+          </div>
+          <div class="absolute right-[42px] bottom-[66px] w-[76px] h-[36px] rounded-lg bg-emerald-500/20 border border-dashed border-emerald-400 flex items-center justify-center">
+            <span class="text-[8px] font-bold text-emerald-200">쇼핑 스티커 영역</span>
+          </div>
+          <div class="absolute bottom-0 left-0 right-0 h-[54px] bg-rose-500/20 border-t border-dashed border-rose-400 flex items-center justify-center">
+            <span class="text-[8.5px] font-bold px-1.5 py-0.5 rounded bg-rose-600 text-white">하단 채널·제목</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTopHeader(stepId) {
+      const isQuiz = stepId === "q3" || stepId === "q1" || stepId === "ans";
+      const isRev = stepId === "rev";
+      return `
+        <div class="pt-[46px] pb-3 px-4 text-center">
+          <div class="text-[19px] font-black leading-[1.2] tracking-tight text-[#D4C5FF]">
+            ${isRev ? '방금 애니에서 나온' : '일본 카페에서 자주 듣는'}
+          </div>
+          <div class="text-[19px] font-black leading-[1.2] tracking-tight text-white">
+            ${isRev ? '필수 단어 3개 복습' : (isQuiz ? '방금 그 단어, 뜻은?' : '실전 회화 10초 애니')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderBrandMark() {
+      return `
+        <div class="flex flex-col items-center justify-center gap-0.5 opacity-90">
+          <div class="text-[11px] font-black tracking-tighter text-white leading-none">日<span class="text-[#D4C5FF] text-[9px] align-sub">톡</span></div>
+          <div class="text-[7.5px] font-mono tracking-widest text-white/40 uppercase">DAILY ANIME JP</div>
+        </div>
+      `;
+    }
+
+    function renderPhone(variantId, stepId) {
+      const isAni = stepId === "ani1" || stepId === "ani2";
+      const isQuiz = stepId === "q3" || stepId === "q1";
+      const isAns = stepId === "ans";
+      const isRev = stepId === "rev";
+      const tVal = stepId === "q3" ? 3 : 1;
+      const pct = stepId === "q3" ? 100 : 34;
+
+      // Top part (same reference black letterbox feel)
+      const top = renderTopHeader(stepId);
+
+      // Middle + Bottom varies cleanly by transition variant
+      let body = "";
+
+      if (isAni) {
+        body = `
+          <div class="flex-1 flex flex-col justify-start">
+            ${renderAnimeScene(stepId, false, false)}
+            <div class="flex-1 flex flex-col items-center justify-between pt-5 pb-[54px] px-4">
+              ${renderBrandMark()}
+              <div class="w-full flex items-center justify-center gap-1.5 text-[9px] text-white/55">
+                <span>10초 뒤 방금 나온 단어 퀴즈</span>
+                <span class="text-[#D4C5FF] font-bold">→</span>
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (isRev) {
+        body = `
+          <div class="flex-1 flex flex-col justify-between px-4 pb-[54px]">
+            <div class="rounded-2xl bg-[#141418] border border-white/15 p-3.5 space-y-2.5 pop-in">
+              <div class="flex items-center justify-between pb-2 border-b border-white/10">
+                <span class="text-[10px] font-extrabold text-[#D4C5FF]">EP.01 일본 카페 편</span>
+                <span class="text-[8.5px] text-white/50">캡처해서 복습</span>
+              </div>
+              <div class="space-y-2">
+                ${REVIEW_WORDS.map((w, i) => `
+                  <div class="flex items-center justify-between py-1 px-2 rounded-lg bg-white/[0.04]">
+                    <div>
+                      <span class="text-[9px] font-mono text-[#D4C5FF] mr-1.5">0${i+1}</span>
+                      <span class="text-[13px] font-black text-white">${w.ja}</span>
+                      <span class="text-[9px] text-white/45 ml-1">${w.kana}</span>
+                    </div>
+                    <span class="text-[11px] font-bold text-[#FDE047]">${w.ko}</span>
+                  </div>
+                `).join("")}
+              </div>
+              <div class="pt-1 text-center text-[9.5px] font-bold text-black bg-[#D4C5FF] py-1.5 rounded-full">
+                3개 중 몇 개 맞혔나요? 댓글로 체크!
+              </div>
+            </div>
+            ${renderBrandMark()}
+          </div>
+        `;
+      } else if (variantId === "overlay") {
+        // VARIANT A: Same 16:9 box blurred, quiz overlay centered inside it!
+        body = `
+          <div class="flex-1 flex flex-col justify-start">
+            <div class="relative">
+              ${renderAnimeScene(stepId, true, false)}
+              <!-- Overlay Quiz Card inside the 16:9 frame -->
+              <div class="absolute inset-0 flex flex-col items-center justify-center px-4 text-center z-10 pop-in">
+                <span class="text-[9px] font-mono px-2 py-0.5 rounded-full bg-white/15 text-[#D4C5FF] mb-1">
+                  WORD 2 / 3
+                </span>
+                <div class="text-[10px] text-white/75">もちかえり</div>
+                <div class="text-[30px] font-black text-white leading-tight sub-stroke">持ち帰り</div>
+
+                ${isAns ? `
+                  <div class="mt-2 px-3.5 py-1 rounded-full bg-[#FDE047] text-black text-[13px] font-black shadow-lg pop-in">
+                    정답: 포장 · 테이크아웃
+                  </div>
+                ` : `
+                  <div class="mt-2.5 w-[150px] space-y-1">
+                    <div class="flex justify-between text-[9px] font-bold text-white/85">
+                      <span>뜻은?</span>
+                      <span class="text-[#FDE047] font-mono">${tVal}초</span>
+                    </div>
+                    <div class="w-full h-1.5 rounded-full bg-white/25 overflow-hidden">
+                      <div class="h-full bg-[#D4C5FF] transition-all duration-300" style="width:${pct}%"></div>
+                    </div>
+                  </div>
+                `}
+              </div>
+            </div>
+
+            <div class="flex-1 flex flex-col items-center justify-between pt-5 pb-[54px] px-4">
+              ${isAns
+                ? `<div class="text-[10px] text-white/80 text-center">방금 대사: <span class="text-[#FDE047] font-bold">持ち帰りで!</span> (포장으로요!)</div>`
+                : `<div class="text-[10px] text-white/50">방금 손님이 카페에서 말한 단어</div>`}
+              ${renderBrandMark()}
+            </div>
+          </div>
+        `;
+      } else if (variantId === "split") {
+        // VARIANT B: Compact 16:9 scene stays clear on top, quiz card rises in bottom black space
+        body = `
+          <div class="flex-1 flex flex-col justify-start">
+            ${renderAnimeScene(stepId, false, true)}
+            <div class="flex-1 flex flex-col justify-between px-3.5 pt-3 pb-[50px]">
+              <div class="rounded-2xl bg-[#15151B] border border-white/15 p-3 text-center space-y-1.5 slide-up">
+                <div class="flex items-center justify-between text-[9px]">
+                  <span class="font-bold text-[#D4C5FF]">방금 나온 단어 2/3</span>
+                  <span class="font-mono font-black ${isAns ? 'text-emerald-400' : 'text-[#FDE047]'}">${isAns ? '✓ 정답' : `${tVal}초`}</span>
+                </div>
+                <div class="flex items-baseline justify-center gap-1.5">
+                  <span class="text-[22px] font-black text-white">持ち帰り</span>
+                  <span class="text-[10px] text-white/55">もちかえり</span>
+                </div>
+                ${isAns ? `
+                  <div class="py-1.5 rounded-xl bg-[#D4C5FF] text-black text-[13px] font-black pop-in">포장 · 테이크아웃</div>
+                ` : `
+                  <div class="w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
+                    <div class="h-full bg-[#FDE047] transition-all duration-300" style="width:${pct}%"></div>
+                  </div>
+                `}
+              </div>
+              <div class="pt-1">${renderBrandMark()}</div>
+            </div>
+          </div>
+        `;
+      } else {
+        // VARIANT C: Clear 16:9 snapshot + 2-choice buttons in bottom black area
+        body = `
+          <div class="flex-1 flex flex-col justify-start">
+            <div class="relative">
+              ${renderAnimeScene(stepId, false, true)}
+              <div class="absolute inset-x-0 bottom-0 py-1.5 bg-gradient-to-t from-black/90 to-transparent text-center">
+                <span class="text-[9px] text-white/75 mr-1">もちかえり</span>
+                <span class="text-[18px] font-black text-[#FDE047] sub-stroke">持ち帰り</span>
+              </div>
+            </div>
+
+            <div class="flex-1 flex flex-col justify-between px-3.5 pt-2.5 pb-[50px]">
+              <div class="space-y-1.5 slide-up">
+                <div class="flex items-center justify-between text-[9px] px-0.5">
+                  <span class="text-white/60">맞는 뜻을 골라보세요</span>
+                  <span class="font-mono font-black ${isAns ? 'text-emerald-400' : 'text-[#D4C5FF]'}">${isAns ? '정답 공개!' : `⏱ ${tVal}s`}</span>
+                </div>
+                <div class="w-full h-1 rounded-full bg-white/15 overflow-hidden">
+                  <div class="h-full ${isAns ? 'bg-emerald-400 w-full' : 'bg-[#D4C5FF]'}" style="${isAns ? '' : `width:${pct}%`}"></div>
+                </div>
+                <div class="grid grid-cols-1 gap-1.5 pt-0.5">
+                  <div class="px-3 py-2 rounded-xl border text-[11.5px] font-black flex items-center justify-between transition ${isAns ? 'bg-emerald-500 border-emerald-400 text-black pop-in' : 'bg-[#16161C] border-white/15 text-white'}">
+                    <span>A. 포장 · 테이크아웃</span>
+                    <span>${isAns ? '✓' : ''}</span>
+                  </div>
+                  <div class="px-3 py-2 rounded-xl border text-[11.5px] font-bold flex items-center justify-between transition ${isAns ? 'bg-[#101014] border-white/5 text-white/30' : 'bg-[#16161C] border-white/15 text-white'}">
+                    <span>B. 매장 안 식사</span>
+                  </div>
+                </div>
+              </div>
+              <div class="pt-1">${renderBrandMark()}</div>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="shorts-phone flex flex-col">
+          ${top}
+          ${body}
+          <!-- Subtle bottom shorts chrome -->
+          <div class="absolute bottom-2 left-3 right-3 flex items-center gap-1.5 pointer-events-none z-20">
+            <span class="w-3.5 h-3.5 rounded-full bg-white/90 text-[7px] font-black text-black flex items-center justify-center">日</span>
+            <span class="text-[8.5px] font-semibold text-white/85">@anime_jp_30s</span>
+            <span class="text-[7.5px] font-bold bg-white text-black px-1.5 py-0.5 rounded-full">구독</span>
+          </div>
+          ${renderSafeOverlay()}
+        </div>
+      `;
+    }
+
+    function render() {
+      const step = STEPS[activeStepIdx];
+      document.getElementById("stepDesc").textContent = step.desc;
+
+      document.getElementById("timelineButtons").innerHTML = STEPS.map((s, idx) => `
+        <button onclick="stopPlayback(); selectStep(${idx})"
+          class="text-left p-2.5 rounded-xl border transition cursor-pointer ${idx === activeStepIdx
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent'
+            : 'bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:opacity-80'}">
+          <div class="text-[10px] font-mono opacity-80">${s.time}</div>
+          <div class="text-xs font-bold mt-0.5">${s.label}</div>
+        </button>
+      `).join("");
+
+      document.getElementById("gallery").innerHTML = VARIANTS.map(v => `
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex flex-col items-center gap-3.5">
+          <div class="w-full space-y-1">
+            <span class="inline-block text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)]">${v.badge}</span>
+            <div class="text-sm font-bold">${v.title}</div>
+            <div class="text-xs text-[var(--muted-foreground)]">${v.subtitle}</div>
+          </div>
+
+          ${renderPhone(v.id, step.id)}
+
+          <div class="w-full space-y-1.5 pt-1 text-xs border-t border-[var(--border)]">
+            <p class="text-[var(--muted-foreground)] leading-relaxed">${v.pros}</p>
+            <div class="text-[11px] font-semibold">🛍️ 쇼핑 스티커: <span class="font-normal text-[var(--muted-foreground)]">${v.sticker}</span></div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    render();
+  </script>
+</body>
+</html>

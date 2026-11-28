@@ -1,0 +1,57 @@
+{
+  "active_theme": "cool-slate",
+  "themes": {
+    "soft-mint": {
+      "name": "소프트 스퀘어 민트",
+      "frame_bg": "#ECF5F1",
+      "card_bg": "#FFFFFF",
+      "accent": "#0F766E",
+      "badge_bg": "#0F766E",
+      "badge_text": "#FFFFFF",
+      "example_bg": "#F5FAF8",
+      "example_border": "#CCFBF1",
+      "text_main": "#0F172A",
+      "text_muted": "#64748B",
+      "timer_style": "squircle"
+    },
+    "warm-note": {
+      "name": "웜 페이퍼 노트",
+      "frame_bg": "#FAF8F4",
+      "card_bg": "#FAF8F4",
+      "accent": "#D97706",
+      "badge_bg": "#FEF3C7",
+      "badge_text": "#92400E",
+      "example_bg": "#FFFFFF",
+      "example_border": "#E7E5E4",
+      "text_main": "#292524",
+      "text_muted": "#78716C",
+      "timer_style": "blocks-3"
+    },
+    "framed-coral": {
+      "name": "프레임 카드 코랄",
+      "frame_bg": "#FBECE9",
+      "card_bg": "#FFFFFF",
+      "accent": "#E5533D",
+      "badge_bg": "#FDE68A",
+      "badge_text": "#0F172A",
+      "example_bg": "#FFF7F5",
+      "example_border": "#FAD6CF",
+      "text_main": "#0F172A",
+      "text_muted": "#64748B",
+      "timer_style": "filled-circle"
+    },
+    "cool-slate": {
+      "name": "쿨 슬레이트 미니멀",
+      "frame_bg": "#F1F5F9",
+      "card_bg": "#FFFFFF",
+      "accent": "#2563EB",
+      "badge_bg": "#FFFFFF",
+      "badge_text": "#475569",
+      "example_bg": "#F8FAFC",
+      "example_border": "#E2E8F0",
+      "text_main": "#0F172A",
+      "text_muted": "#64748B",
+      "timer_style": "thin-arc"
+    }
+  }
+}
