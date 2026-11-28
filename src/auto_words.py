@@ -64,40 +64,48 @@ def read_existing_csv(csv_path: Path) -> tuple[int, set[str]]:
     return max_day, used_ja
 
 
+def _has_hangul(s: str) -> bool:
+    return bool(re.search(r"[\uAC00-\uD7A3]", s))
+
+
+def _has_kana(s: str) -> bool:
+    return bool(re.search(r"[\u3040-\u309F\u30A0-\u30FF]", s))
+
+
 def call_gemini_generate_day(day: int, theme_tag: str, theme_ko: str, used_ja: set[str], api_key: str) -> list[dict]:
     env_model = os.environ.get("GEMINI_MODEL", "").strip()
     model_candidates = ([env_model] if env_model else []) + [
-        "gemini-2.5-flash",
+        "gemini-3.5-flash",
+        "gemini-3.1-flash-lite",
         "gemini-flash-latest",
-        "gemini-2.5-flash-lite",
         "gemini-flash-lite-latest",
     ]
 
     recent_used = sorted(used_ja)[-250:]
     prompt = f"""너는 한국인 대상 왕초보 일본어(JLPT N5 기초) 단어장 작가다.
-Day {day} 주제 '{theme_ko}' ({theme_tag})에 맞는 왕초보 일본어 단어 정확히 10개를 JSON 배열로만 출력하라.
+Day {day} 주제 '{theme_ko}' ({theme_tag})에 맞는 왕초보 일본어 단어 12개(중복 여유분 포함)를 JSON 배열로만 출력하라.
 
 규칙:
-1. 반드시 10개 객체로 구성된 순수 JSON 배열만 반환 (마크다운 코드블록, 설명 텍스트 금지).
-2. 각 객체의 키: "ja", "kana", "ko", "example_ja", "example_ko"
-3. 난이도: 완전 왕초보(JLPT N5 최빈출). 1~3번은 아주 쉬운 단어, 4~7번 핵심, 8~10번 알면 유용한 단어.
-4. "ja"는 실제 일본에서 가장 흔히 쓰는 표기(히라가나·가타카나 또는 쉬운 기초 한자), "kana"는 정확한 히라가나(외래어는 가타카나 그대로).
-5. "ko"는 간결한 한국어 뜻(10자 이내).
-6. "example_ja"는 해당 단어가 자연스럽게 들어간 15자 이내 짧은 기초 일본어 문장, "example_ko"는 자연스러운 한국어 해석.
-7. 아래 기존 사용 단어와 절대 중복 금지:
+1. 순수 JSON 배열만 반환 (마크다운 코드블록·설명 금지).
+2. 각 객체 키: "ja", "kana", "ko", "example_ja", "example_ko"
+3. 난이도: 완전 왕초보(JLPT N5 최빈출). 1~3번은 아주 쉬운 단어, 4~7번 핵심, 8~12번 실전 단어.
+4. "ja"와 "kana"는 반드시 일본어만 작성 (한글 절대 금지). 외래어는 가타카나, 한자어는 "kana"에 히라가나 표기.
+5. "example_ja"는 반드시 100% 일본어 문장(15자 이내, 한글 절대 금지, 해당 단어 포함).
+6. "ko"(10자 이내)와 "example_ko"는 자연스러운 한국어.
+7. 아래 기존 사용 단어와 중복 금지:
 {", ".join(recent_used)}
 """
 
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
-            "temperature": 0.4,
+            "temperature": 0.35,
             "responseMimeType": "application/json",
         },
     }
     body = json.dumps(payload).encode("utf-8")
-    data = None
     last_err: Exception | None = None
+
     for model in model_candidates:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         req = urllib.request.Request(
@@ -107,55 +115,60 @@ Day {day} 주제 '{theme_ko}' ({theme_tag})에 맞는 왕초보 일본어 단어
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=45) as resp:
+            with urllib.request.urlopen(req, timeout=60) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
-            print(f"[auto_words] Model '{model}' succeeded.")
-            break
+            raw_text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+            raw_text = re.sub(r"^```json\s*|\s*```$", "", raw_text, flags=re.MULTILINE).strip()
+            items = json.loads(raw_text)
+            if not isinstance(items, list):
+                raise ValueError("Response is not a JSON list")
+
+            cleaned: list[dict] = []
+            seen_local: set[str] = set()
+            for it in items:
+                ja = str(it.get("ja", "")).strip()
+                kana = str(it.get("kana", "")).strip()
+                ko = str(it.get("ko", "")).strip()
+                ex_ja = str(it.get("example_ja", "")).strip()
+                ex_ko = str(it.get("example_ko", "")).strip()
+                if not (ja and kana and ko and ex_ja and ex_ko):
+                    continue
+                # Strict language sanity checks
+                if _has_hangul(ja) or _has_hangul(kana) or _has_hangul(ex_ja):
+                    continue
+                if not _has_kana(kana) or not _has_kana(ex_ja):
+                    continue
+                if not _has_hangul(ko) or not _has_hangul(ex_ko):
+                    continue
+                if ja in used_ja or ja in seen_local:
+                    continue
+                seen_local.add(ja)
+                cleaned.append(
+                    {
+                        "day": day,
+                        "theme_tag": theme_tag,
+                        "theme_ko": theme_ko,
+                        "no": len(cleaned) + 1,
+                        "ja": ja,
+                        "kana": kana,
+                        "ko": ko,
+                        "example_ja": ex_ja,
+                        "example_ko": ex_ko,
+                        "status": "ready",
+                    }
+                )
+                if len(cleaned) == 10:
+                    break
+
+            if len(cleaned) < 10:
+                raise ValueError(f"Only {len(cleaned)} valid words passed strict JP/KR validation")
+            print(f"[auto_words] Model '{model}' succeeded with 10 validated words.")
+            return cleaned
         except Exception as exc:  # noqa: BLE001
             last_err = exc
             print(f"[auto_words] Model '{model}' failed ({exc}), trying fallback...")
-    if data is None:
-        raise RuntimeError(f"All Gemini models failed: {last_err}")
 
-    raw_text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-    raw_text = re.sub(r"^```json\s*|\s*```$", "", raw_text, flags=re.MULTILINE).strip()
-    items = json.loads(raw_text)
-    if not isinstance(items, list) or len(items) < 10:
-        raise ValueError(f"Gemini returned invalid word list (len={len(items) if isinstance(items, list) else 'non-list'})")
-
-    cleaned: list[dict] = []
-    seen_local: set[str] = set()
-    for it in items:
-        ja = str(it.get("ja", "")).strip()
-        kana = str(it.get("kana", "")).strip()
-        ko = str(it.get("ko", "")).strip()
-        ex_ja = str(it.get("example_ja", "")).strip()
-        ex_ko = str(it.get("example_ko", "")).strip()
-        if not (ja and kana and ko and ex_ja and ex_ko):
-            continue
-        if ja in used_ja or ja in seen_local:
-            continue
-        seen_local.add(ja)
-        cleaned.append(
-            {
-                "day": day,
-                "theme_tag": theme_tag,
-                "theme_ko": theme_ko,
-                "no": len(cleaned) + 1,
-                "ja": ja,
-                "kana": kana,
-                "ko": ko,
-                "example_ja": ex_ja,
-                "example_ko": ex_ko,
-                "status": "ready",
-            }
-        )
-        if len(cleaned) == 10:
-            break
-
-    if len(cleaned) < 10:
-        raise ValueError(f"Only {len(cleaned)} unique valid words after filtering duplicates.")
-    return cleaned
+    raise RuntimeError(f"All Gemini models failed: {last_err}")
 
 
 def append_days_if_low(csv_path: Path, uploaded_days: dict, min_buffer_days: int = 3, add_count: int = 3) -> int:
