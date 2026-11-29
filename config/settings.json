@@ -30,7 +30,7 @@
     "review_hint": "캡처해서 외우기"
   },
   "words_per_video": 10,
-  "v2_start_day": 5,
+  "v2_start_day": 11,
   "timing_v1": {
     "skip_intro": false,
     "intro_sec": 2.2,

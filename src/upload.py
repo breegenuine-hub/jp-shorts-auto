@@ -67,7 +67,7 @@ def build_metadata(cfg: dict[str, Any], words: list[dict[str, Any]]) -> tuple[st
     theme_ko = words[0]["theme_ko"]
     theme_tag = words[0]["theme_tag"]
 
-    title = f"왕초보 Day {day:02d} 일본어 단어 {len(words)}개｜{theme_ko} #shorts"
+    title = f"왕초보 일본어 {theme_ko} 단어 {len(words)}개 (Day {day:02d})｜3초 퀴즈 #shorts"
     word_lines = "\n".join(
         f"{w['no']}. {w['ja']} ({w['kana']}) - {w['ko']} / 예: {w['example_ja']} ({w['example_ko']})"
         for w in words
