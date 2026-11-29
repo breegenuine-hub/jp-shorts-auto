@@ -66,6 +66,16 @@ def load_day_words(csv_path: Path, day: int, max_words: int | None = None) -> li
     return rows
 
 
+def lookup_next_day_theme(csv_path: Path, day: int) -> tuple[int, str] | None:
+    """Return (next_day, theme_ko) if day+1 exists in CSV, else None."""
+    target = day + 1
+    with open(csv_path, "r", encoding="utf-8-sig", newline="") as f:
+        for r in csv.DictReader(f):
+            if r.get("day") and int(r["day"].strip()) == target:
+                return target, r.get("theme_ko", "").strip()
+    return None
+
+
 def find_font_path(bold: bool = True, prefer_jp: bool = False) -> str:
     """Resolve a CJK font path on Ubuntu (GitHub Actions) or Windows."""
     linux_bold = [
@@ -280,7 +290,7 @@ def render_quiz_card(
     # "뜻은?"
     draw_centered_text(draw, cx, word_y + ja_h + 76, "뜻은?", get_font(52, bold=True), "#94A3B8")
 
-    # Thin Arc Countdown Ring (3s / 2s / 1s)
+    # Thin Arc Countdown Ring (e.g. 2s -> 1s)
     ring_r = 112
     ring_w = 11
     cy = word_y + ja_h + 320
@@ -288,7 +298,8 @@ def render_quiz_card(
     # Full subtle gray track
     draw.ellipse(bbox, outline="#E2E8F0", width=ring_w)
     # Blue progress arc starting from 12 o'clock (-90 deg) clockwise
-    sweep = int(360 * (countdown / 3.0))
+    max_cnt = max(1, int(cfg.get("timing", {}).get("countdown_seconds", 2)))
+    sweep = int(360 * (countdown / float(max_cnt)))
     draw.arc(bbox, start=-90, end=-90 + sweep, fill=d["accent"], width=ring_w)
 
     # Centered "3s" / "2s" / "1s"
@@ -360,7 +371,12 @@ def render_answer_card(
     img.convert("RGB").save(out_png)
 
 
-def render_review_card(cfg: dict[str, Any], words: list[dict[str, Any]], out_png: Path) -> None:
+def render_review_card(
+    cfg: dict[str, Any],
+    words: list[dict[str, Any]],
+    out_png: Path,
+    next_day_info: tuple[int, str] | None = None,
+) -> None:
     d = cfg["design"]
     W, H = d["width"], d["height"]
     sx, st, sb = d["safe_x"], d["safe_top"], d["safe_bottom"]
@@ -382,40 +398,56 @@ def render_review_card(cfg: dict[str, Any], words: list[dict[str, Any]], out_png
     line_y = hy + 78
     draw.line((sx, line_y, W - sx, line_y), fill=d["text_main"], width=5)
 
-    list_top = line_y + (56 if len(words) <= 6 else 34)
-    cta_h = 118
-    cta_top = H - sb - cta_h - 10
-    row_step = (cta_top - 44 - list_top) / max(len(words), 1)
+    cta_h = 110
+    cta_top = H - sb - cta_h - 6
+    teaser_h = 68 if next_day_info else 0
+    teaser_gap = 18 if next_day_info else 0
+    teaser_top = cta_top - teaser_gap - teaser_h
+
+    list_top = line_y + (56 if len(words) <= 6 else 28)
+    list_bottom = (teaser_top if next_day_info else cta_top) - 26
+    row_step = (list_bottom - list_top) / max(len(words), 1)
 
     compact = len(words) <= 6
-    f_no = get_font(44 if compact else 36, bold=True)
-    f_kana = get_font(56 if compact else 44, bold=True, prefer_jp=True)
-    f_kanji = get_font(36 if compact else 30, bold=False, prefer_jp=True)
+    f_no = get_font(44 if compact else 34, bold=True)
+    f_kana = get_font(56 if compact else 42, bold=True, prefer_jp=True)
+    f_kanji = get_font(36 if compact else 28, bold=False, prefer_jp=True)
 
     for idx, w in enumerate(words):
         y = int(list_top + idx * row_step)
         no_str = f"{w['no']:02d}"
         draw.text((sx, y + (10 if compact else 6)), no_str, font=f_no, fill=d["accent"])
 
-        x_word = sx + (88 if compact else 74)
+        x_word = sx + (88 if compact else 70)
         draw.text((x_word, y), w["kana"], font=f_kana, fill=d["text_main"])
         if w["ja"] != w["kana"]:
             kb = draw.textbbox((0, 0), w["kana"], font=f_kana)
-            draw.text((x_word + (kb[2] - kb[0]) + 20, y + (16 if compact else 12)), w["ja"], font=f_kanji, fill="#94A3B8")
+            draw.text((x_word + (kb[2] - kb[0]) + 18, y + (16 if compact else 11)), w["ja"], font=f_kanji, fill="#94A3B8")
 
-        ko_font = fit_font(draw, w["ko"], 360, 48 if compact else 40, 30, bold=True)
+        ko_font = fit_font(draw, w["ko"], 360, 48 if compact else 38, 28, bold=True)
         kob = draw.textbbox((0, 0), w["ko"], font=ko_font)
         draw.text((W - sx - (kob[2] - kob[0]), y + (6 if compact else 4)), w["ko"], font=ko_font, fill="#334155")
 
         if idx < len(words) - 1:
-            sep_y = int(y + row_step - (24 if compact else 12))
+            sep_y = int(y + row_step - (22 if compact else 10))
             draw.line((sx, sep_y, W - sx, sep_y), fill="#F1F5F9", width=2)
+
+    # Next-day series teaser strip (boosts subscription conversion)
+    if next_day_info:
+        next_d, next_theme = next_day_info
+        tbox = (sx, teaser_top, W - sx, teaser_top + teaser_h)
+        draw.rounded_rectangle(tbox, radius=20, fill=d["accent_soft"], outline="#DBEAFE", width=2)
+        teaser_txt = f"내일 DAY {next_d:02d} 예고 · {next_theme} →"
+        f_teaser = fit_font(draw, teaser_txt, (tbox[2] - tbox[0]) - 56, 36, 26, bold=True)
+        tb = draw.textbbox((0, 0), teaser_txt, font=f_teaser)
+        th = tb[3] - tb[1]
+        draw_centered_text(draw, cx, teaser_top + (teaser_h - th) // 2, teaser_txt, f_teaser, d["accent"])
 
     # Deep navy CTA button
     cta_box = (sx, cta_top, W - sx, cta_top + cta_h)
-    draw.rounded_rectangle(cta_box, radius=28, fill=d["cta_bg"])
+    draw.rounded_rectangle(cta_box, radius=26, fill=d["cta_bg"])
     cta_text = d["review_cta"]
-    f_cta = fit_font(draw, cta_text, (cta_box[2] - cta_box[0]) - 64, 42, 28, bold=True)
+    f_cta = fit_font(draw, cta_text, (cta_box[2] - cta_box[0]) - 64, 40, 28, bold=True)
     cb = draw.textbbox((0, 0), cta_text, font=f_cta)
     ch = cb[3] - cb[1]
     draw_centered_text(draw, cx, cta_top + (cta_h - ch) // 2, cta_text, f_cta, "#FFFFFF")
@@ -546,9 +578,13 @@ def day_to_eng_ko(day: int) -> str:
 async def render_day_video(day: int, csv_path: Path, out_mp4: Path, cfg: dict[str, Any] | None = None) -> Path:
     cfg = cfg or load_settings()
     words = load_day_words(csv_path, day, max_words=cfg.get("words_per_video"))
+    next_day_info = lookup_next_day_theme(csv_path, day)
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
     t_cfg = cfg["timing"]
     tts_cfg = cfg["tts"]
+    skip_intro = bool(t_cfg.get("skip_intro", True))
+    countdown_n = max(1, int(t_cfg.get("countdown_seconds", 2)))
+    read_example_ja = bool(t_cfg.get("read_example_ja", True))
 
     with tempfile.TemporaryDirectory(prefix=f"jp_day_{day:02d}_") as td:
         tmp = Path(td)
@@ -560,36 +596,56 @@ async def render_day_video(day: int, csv_path: Path, out_mp4: Path, cfg: dict[st
         video_entries: list[tuple[Path, float]] = []
         audio_files: list[Path] = []
 
-        tick_wav = audio_dir / "sfx_tick.wav"
         ding_wav = audio_dir / "sfx_ding.wav"
-        make_tone_wav(tick_wav, 880.0, 0.14, volume=0.16)
-        make_tone_wav(ding_wav, 784.0, 0.28, volume=0.20, second_freq=1046.5)
+        make_tone_wav(ding_wav, 784.0, 0.24, volume=0.19, second_freq=1046.5)
 
-        # 1. Intro cover
-        intro_png = frames_dir / "00_intro.png"
-        render_intro_card(cfg, words, intro_png)
-        intro_tts = audio_dir / "00_intro_raw.wav"
-        intro_text = f"왕초보 일본어 단어, 데이 {day_to_eng_ko(day)}!"
-        await synth_tts_trimmed(intro_text, tts_cfg["ko_voice"], tts_cfg["ko_rate"], intro_tts, tmp)
-        intro_wav = audio_dir / "00_intro.wav"
-        intro_dur = pad_wav_to_duration(intro_tts, intro_wav, max(t_cfg["intro_sec"], get_wav_duration(intro_tts) + 0.25))
-        video_entries.append((intro_png, intro_dur))
-        audio_files.append(intro_wav)
+        # 1. Optional Intro cover (skipped by default for instant 0s Shorts hook)
+        if not skip_intro:
+            intro_png = frames_dir / "00_intro.png"
+            render_intro_card(cfg, words, intro_png)
+            intro_tts = audio_dir / "00_intro_raw.wav"
+            intro_text = f"왕초보 일본어 단어, 데이 {day_to_eng_ko(day)}!"
+            await synth_tts_trimmed(intro_text, tts_cfg["ko_voice"], tts_cfg["ko_rate"], intro_tts, tmp)
+            intro_wav = audio_dir / "00_intro.wav"
+            intro_dur = pad_wav_to_duration(intro_tts, intro_wav, max(t_cfg.get("intro_sec", 2.0), get_wav_duration(intro_tts) + 0.25))
+            video_entries.append((intro_png, intro_dur))
+            audio_files.append(intro_wav)
 
-        # 2. Each word: 3s -> 2s -> 1s (silent countdown, no tick/spoiler) -> Answer (ding + Japanese TTS + Korean TTS)
+        # 2. Each word: countdown (2s -> 1s, silent except 0s voice hook on Word 1) -> Answer (ding + JA + KO + optional example JA)
         total = len(words)
         short_gap = audio_dir / "sfx_gap.wav"
-        make_silence_wav(short_gap, 0.22)
+        make_silence_wav(short_gap, 0.16)
         step_silence = audio_dir / "sfx_step_silence.wav"
         make_silence_wav(step_silence, t_cfg["countdown_step_sec"])
 
+        # Prepare instant 0-second hook voice played over Word 1 countdown (prevents silent-start swipe-away!)
+        hook_wav: Path | None = None
+        if skip_intro:
+            hook_raw = audio_dir / "00_hook_raw.wav"
+            hook_text = f"왕초보 데이 {day_to_eng_ko(day)}, 이 단어 무슨 뜻?"
+            await synth_tts_trimmed(hook_text, tts_cfg["ko_voice"], tts_cfg["ko_rate"], hook_raw, tmp)
+            hook_wav = hook_raw
+
         for w in words:
             n = w["no"]
-            for cnt in (3, 2, 1):
-                qc_png = frames_dir / f"{n:02d}_q{cnt}.png"
-                render_quiz_card(cfg, w, total, cnt, qc_png)
-                video_entries.append((qc_png, t_cfg["countdown_step_sec"]))
-                audio_files.append(step_silence)
+            counts = list(range(countdown_n, 0, -1))
+            if n == 1 and hook_wav is not None:
+                # Split hook audio duration evenly across Word 1 countdown frames (at least countdown_n * step_sec)
+                total_q1_dur = max(countdown_n * t_cfg["countdown_step_sec"], get_wav_duration(hook_wav) + 0.2)
+                q1_wav = audio_dir / "01_q_hook.wav"
+                pad_wav_to_duration(hook_wav, q1_wav, total_q1_dur)
+                per_frame = total_q1_dur / countdown_n
+                for cnt in counts:
+                    qc_png = frames_dir / f"{n:02d}_q{cnt}.png"
+                    render_quiz_card(cfg, w, total, cnt, qc_png)
+                    video_entries.append((qc_png, per_frame))
+                audio_files.append(q1_wav)
+            else:
+                for cnt in counts:
+                    qc_png = frames_dir / f"{n:02d}_q{cnt}.png"
+                    render_quiz_card(cfg, w, total, cnt, qc_png)
+                    video_entries.append((qc_png, t_cfg["countdown_step_sec"]))
+                    audio_files.append(step_silence)
 
             ans_png = frames_dir / f"{n:02d}_ans.png"
             render_answer_card(cfg, w, total, ans_png)
@@ -601,15 +657,16 @@ async def render_day_video(day: int, csv_path: Path, out_mp4: Path, cfg: dict[st
             ko_raw = audio_dir / f"{n:02d}_ko_raw.wav"
             await synth_tts_trimmed(ko_clean, tts_cfg["ko_voice"], tts_cfg["ko_rate"], ko_raw, tmp)
 
+            combo_parts = [ding_wav, ja_raw, short_gap, ko_raw]
+            if read_example_ja and w.get("example_ja"):
+                ex_raw = audio_dir / f"{n:02d}_ex_raw.wav"
+                ex_rate = tts_cfg.get("ja_example_rate", "+10%")
+                await synth_tts_trimmed(w["example_ja"], tts_cfg["ja_voice"], ex_rate, ex_raw, tmp)
+                combo_parts.extend([short_gap, ex_raw])
+
             ans_combo = audio_dir / f"{n:02d}_ans_combo.wav"
             combo_list = audio_dir / f"{n:02d}_combo.txt"
-            combo_list.write_text(
-                f"file '{ding_wav.as_posix()}'\n"
-                f"file '{ja_raw.as_posix()}'\n"
-                f"file '{short_gap.as_posix()}'\n"
-                f"file '{ko_raw.as_posix()}'\n",
-                encoding="utf-8",
-            )
+            combo_list.write_text("\n".join(f"file '{p.as_posix()}'" for p in combo_parts) + "\n", encoding="utf-8")
             run_ffmpeg(["-f", "concat", "-safe", "0", "-i", str(combo_list), "-c", "copy", str(ans_combo)])
 
             ans_wav = audio_dir / f"{n:02d}_ans.wav"
@@ -618,14 +675,18 @@ async def render_day_video(day: int, csv_path: Path, out_mp4: Path, cfg: dict[st
             video_entries.append((ans_png, ans_dur))
             audio_files.append(ans_wav)
 
-        # 3. Review card
+        # 3. Review card with automatic Next-Day series teaser
         rev_png = frames_dir / "99_review.png"
-        render_review_card(cfg, words, rev_png)
+        render_review_card(cfg, words, rev_png, next_day_info=next_day_info)
         rev_raw = audio_dir / "99_rev_raw.wav"
-        rev_voice_text = cfg["design"]["review_cta"]
+        if next_day_info:
+            next_d, next_theme = next_day_info
+            rev_voice_text = f"내일 데이 {day_to_eng_ko(next_d)}는 {next_theme} 편! " + cfg["design"]["review_cta"]
+        else:
+            rev_voice_text = cfg["design"]["review_cta"]
         await synth_tts_trimmed(rev_voice_text, tts_cfg["ko_voice"], tts_cfg["ko_rate"], rev_raw, tmp)
         rev_wav = audio_dir / "99_rev.wav"
-        rev_dur = pad_wav_to_duration(rev_raw, rev_wav, max(t_cfg["review_sec"], get_wav_duration(rev_raw) + 0.6))
+        rev_dur = pad_wav_to_duration(rev_raw, rev_wav, max(t_cfg["review_sec"], get_wav_duration(rev_raw) + 0.5))
         video_entries.append((rev_png, rev_dur))
         audio_files.append(rev_wav)
 

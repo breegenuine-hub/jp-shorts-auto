@@ -31,16 +31,19 @@
   },
   "words_per_video": 10,
   "timing": {
-    "intro_sec": 2.2,
-    "countdown_step_sec": 1.12,
-    "answer_extra_sec": 0.75,
-    "review_sec": 4.8
+    "skip_intro": true,
+    "countdown_seconds": 2,
+    "countdown_step_sec": 0.98,
+    "answer_extra_sec": 0.35,
+    "read_example_ja": true,
+    "review_sec": 4.2
   },
   "tts": {
     "ja_voice": "ja-JP-NanamiNeural",
     "ko_voice": "ko-KR-SunHiNeural",
     "ja_rate": "+0%",
-    "ko_rate": "+5%"
+    "ja_example_rate": "+10%",
+    "ko_rate": "+8%"
   },
   "character": {
     "path": "assets/character.png",
