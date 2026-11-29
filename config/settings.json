@@ -30,12 +30,24 @@
     "review_hint": "캡처해서 외우기"
   },
   "words_per_video": 10,
-  "timing": {
+  "v2_start_day": 5,
+  "timing_v1": {
+    "skip_intro": false,
+    "intro_sec": 2.2,
+    "countdown_seconds": 3,
+    "countdown_step_sec": 1.12,
+    "answer_extra_sec": 0.75,
+    "read_example_ja": false,
+    "show_next_day_teaser": false,
+    "review_sec": 4.8
+  },
+  "timing_v2": {
     "skip_intro": true,
     "countdown_seconds": 2,
     "countdown_step_sec": 0.98,
     "answer_extra_sec": 0.35,
     "read_example_ja": true,
+    "show_next_day_teaser": true,
     "review_sec": 4.2
   },
   "tts": {
@@ -43,6 +55,7 @@
     "ko_voice": "ko-KR-SunHiNeural",
     "ja_rate": "+0%",
     "ja_example_rate": "+10%",
+    "ko_rate_v1": "+5%",
     "ko_rate": "+8%"
   },
   "character": {

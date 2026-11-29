@@ -11,7 +11,7 @@ from pathlib import Path
 
 from auto_words import append_days_if_low
 from fetch_sheet import resolve_words_csv
-from render import load_day_words, load_settings, render_day_video
+from render import get_day_timing, load_day_words, load_settings, render_day_video
 from upload import upload_scheduled_short
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -93,9 +93,11 @@ def main() -> None:
         return
 
     res = upload_scheduled_short(out_mp4, cfg, words)
+    ver_tag, _ = get_day_timing(cfg, day)
     uploaded[str(day)] = {
         "video_id": res["video_id"],
         "title": res["title"],
+        "format_version": ver_tag,
         "publish_at_kst": res["publish_at_kst"],
         "publish_at_utc": res["publish_at"],
         "uploaded_at_kst": datetime.now(KST).strftime("%Y-%m-%d %H:%M:%S KST"),

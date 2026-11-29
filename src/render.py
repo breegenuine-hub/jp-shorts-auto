@@ -35,6 +35,16 @@ def load_settings(path: Path | None = None) -> dict[str, Any]:
         return json.load(f)
 
 
+def get_day_timing(cfg: dict[str, Any], day: int) -> tuple[str, dict[str, Any]]:
+    """Return (version_tag, timing_dict) based on v2_start_day."""
+    v2_start = int(cfg.get("v2_start_day", 1))
+    if day < v2_start and "timing_v1" in cfg:
+        return "v1", cfg["timing_v1"]
+    if "timing_v2" in cfg:
+        return "v2", cfg["timing_v2"]
+    return "v1", cfg["timing"]
+
+
 def load_day_words(csv_path: Path, day: int, max_words: int | None = None) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     with open(csv_path, "r", encoding="utf-8-sig", newline="") as f:
@@ -298,7 +308,8 @@ def render_quiz_card(
     # Full subtle gray track
     draw.ellipse(bbox, outline="#E2E8F0", width=ring_w)
     # Blue progress arc starting from 12 o'clock (-90 deg) clockwise
-    max_cnt = max(1, int(cfg.get("timing", {}).get("countdown_seconds", 2)))
+    _, day_timing = get_day_timing(cfg, word["day"])
+    max_cnt = max(1, int(day_timing.get("countdown_seconds", 3)))
     sweep = int(360 * (countdown / float(max_cnt)))
     draw.arc(bbox, start=-90, end=-90 + sweep, fill=d["accent"], width=ring_w)
 
@@ -578,13 +589,16 @@ def day_to_eng_ko(day: int) -> str:
 async def render_day_video(day: int, csv_path: Path, out_mp4: Path, cfg: dict[str, Any] | None = None) -> Path:
     cfg = cfg or load_settings()
     words = load_day_words(csv_path, day, max_words=cfg.get("words_per_video"))
-    next_day_info = lookup_next_day_theme(csv_path, day)
+    version_tag, t_cfg = get_day_timing(cfg, day)
+    show_teaser = bool(t_cfg.get("show_next_day_teaser", False))
+    next_day_info = lookup_next_day_theme(csv_path, day) if show_teaser else None
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
-    t_cfg = cfg["timing"]
     tts_cfg = cfg["tts"]
-    skip_intro = bool(t_cfg.get("skip_intro", True))
-    countdown_n = max(1, int(t_cfg.get("countdown_seconds", 2)))
-    read_example_ja = bool(t_cfg.get("read_example_ja", True))
+    ko_rate = tts_cfg.get("ko_rate_v1", "+5%") if version_tag == "v1" else tts_cfg.get("ko_rate", "+8%")
+    skip_intro = bool(t_cfg.get("skip_intro", False))
+    countdown_n = max(1, int(t_cfg.get("countdown_seconds", 3)))
+    read_example_ja = bool(t_cfg.get("read_example_ja", False))
+    print(f"[render] Day {day:02d} using format {version_tag} (skip_intro={skip_intro}, countdown={countdown_n}s, read_example={read_example_ja}, teaser={show_teaser})")
 
     with tempfile.TemporaryDirectory(prefix=f"jp_day_{day:02d}_") as td:
         tmp = Path(td)
@@ -599,38 +613,36 @@ async def render_day_video(day: int, csv_path: Path, out_mp4: Path, cfg: dict[st
         ding_wav = audio_dir / "sfx_ding.wav"
         make_tone_wav(ding_wav, 784.0, 0.24, volume=0.19, second_freq=1046.5)
 
-        # 1. Optional Intro cover (skipped by default for instant 0s Shorts hook)
+        # 1. Optional Intro cover (v1: shown, v2: skipped for instant 0s Shorts hook)
         if not skip_intro:
             intro_png = frames_dir / "00_intro.png"
             render_intro_card(cfg, words, intro_png)
             intro_tts = audio_dir / "00_intro_raw.wav"
             intro_text = f"왕초보 일본어 단어, 데이 {day_to_eng_ko(day)}!"
-            await synth_tts_trimmed(intro_text, tts_cfg["ko_voice"], tts_cfg["ko_rate"], intro_tts, tmp)
+            await synth_tts_trimmed(intro_text, tts_cfg["ko_voice"], ko_rate, intro_tts, tmp)
             intro_wav = audio_dir / "00_intro.wav"
-            intro_dur = pad_wav_to_duration(intro_tts, intro_wav, max(t_cfg.get("intro_sec", 2.0), get_wav_duration(intro_tts) + 0.25))
+            intro_dur = pad_wav_to_duration(intro_tts, intro_wav, max(t_cfg.get("intro_sec", 2.2), get_wav_duration(intro_tts) + 0.25))
             video_entries.append((intro_png, intro_dur))
             audio_files.append(intro_wav)
 
-        # 2. Each word: countdown (2s -> 1s, silent except 0s voice hook on Word 1) -> Answer (ding + JA + KO + optional example JA)
+        # 2. Each word: countdown -> Answer (ding + JA + KO + optional example JA)
         total = len(words)
         short_gap = audio_dir / "sfx_gap.wav"
-        make_silence_wav(short_gap, 0.16)
+        make_silence_wav(short_gap, 0.22 if version_tag == "v1" else 0.16)
         step_silence = audio_dir / "sfx_step_silence.wav"
         make_silence_wav(step_silence, t_cfg["countdown_step_sec"])
 
-        # Prepare instant 0-second hook voice played over Word 1 countdown (prevents silent-start swipe-away!)
         hook_wav: Path | None = None
         if skip_intro:
             hook_raw = audio_dir / "00_hook_raw.wav"
             hook_text = f"왕초보 데이 {day_to_eng_ko(day)}, 이 단어 무슨 뜻?"
-            await synth_tts_trimmed(hook_text, tts_cfg["ko_voice"], tts_cfg["ko_rate"], hook_raw, tmp)
+            await synth_tts_trimmed(hook_text, tts_cfg["ko_voice"], ko_rate, hook_raw, tmp)
             hook_wav = hook_raw
 
         for w in words:
             n = w["no"]
             counts = list(range(countdown_n, 0, -1))
             if n == 1 and hook_wav is not None:
-                # Split hook audio duration evenly across Word 1 countdown frames (at least countdown_n * step_sec)
                 total_q1_dur = max(countdown_n * t_cfg["countdown_step_sec"], get_wav_duration(hook_wav) + 0.2)
                 q1_wav = audio_dir / "01_q_hook.wav"
                 pad_wav_to_duration(hook_wav, q1_wav, total_q1_dur)
@@ -655,7 +667,7 @@ async def render_day_video(day: int, csv_path: Path, out_mp4: Path, cfg: dict[st
 
             ko_clean = w["ko"].replace("·", ",")
             ko_raw = audio_dir / f"{n:02d}_ko_raw.wav"
-            await synth_tts_trimmed(ko_clean, tts_cfg["ko_voice"], tts_cfg["ko_rate"], ko_raw, tmp)
+            await synth_tts_trimmed(ko_clean, tts_cfg["ko_voice"], ko_rate, ko_raw, tmp)
 
             combo_parts = [ding_wav, ja_raw, short_gap, ko_raw]
             if read_example_ja and w.get("example_ja"):
@@ -675,7 +687,7 @@ async def render_day_video(day: int, csv_path: Path, out_mp4: Path, cfg: dict[st
             video_entries.append((ans_png, ans_dur))
             audio_files.append(ans_wav)
 
-        # 3. Review card with automatic Next-Day series teaser
+        # 3. Review card (v2 adds automatic Next-Day series teaser)
         rev_png = frames_dir / "99_review.png"
         render_review_card(cfg, words, rev_png, next_day_info=next_day_info)
         rev_raw = audio_dir / "99_rev_raw.wav"
@@ -684,9 +696,9 @@ async def render_day_video(day: int, csv_path: Path, out_mp4: Path, cfg: dict[st
             rev_voice_text = f"내일 데이 {day_to_eng_ko(next_d)}는 {next_theme} 편! " + cfg["design"]["review_cta"]
         else:
             rev_voice_text = cfg["design"]["review_cta"]
-        await synth_tts_trimmed(rev_voice_text, tts_cfg["ko_voice"], tts_cfg["ko_rate"], rev_raw, tmp)
+        await synth_tts_trimmed(rev_voice_text, tts_cfg["ko_voice"], ko_rate, rev_raw, tmp)
         rev_wav = audio_dir / "99_rev.wav"
-        rev_dur = pad_wav_to_duration(rev_raw, rev_wav, max(t_cfg["review_sec"], get_wav_duration(rev_raw) + 0.5))
+        rev_dur = pad_wav_to_duration(rev_raw, rev_wav, max(t_cfg["review_sec"], get_wav_duration(rev_raw) + 0.6))
         video_entries.append((rev_png, rev_dur))
         audio_files.append(rev_wav)
 
