@@ -1,4 +1,4 @@
-﻿{
+{
   "uploaded_days": {
     "1": {
       "video_id": "mLXzRsmQ3TQ",
@@ -6,6 +6,30 @@
       "publish_at_kst": "2026-11-29 07:18 KST",
       "publish_at_utc": "2026-11-28T22:18:00Z",
       "uploaded_at_kst": "2026-11-28 21:26:03 KST"
+    },
+    "2": {
+      "video_id": "3VkScQ5rFCw",
+      "title": "왕초보 Day 02 일본어 단어 10개｜매일 쓰는 동사 #shorts",
+      "format_version": "v1",
+      "publish_at_kst": "2026-11-29 18:38 KST",
+      "publish_at_utc": "2026-11-29T09:38:00Z",
+      "uploaded_at_kst": "2026-11-29 18:34:57 KST"
+    },
+    "3": {
+      "video_id": "y-TZtuIyqa0",
+      "title": "왕초보 Day 03 일본어 단어 10개｜귀여운 동물 #shorts",
+      "format_version": "v1",
+      "publish_at_kst": "2026-11-29 18:40 KST",
+      "publish_at_utc": "2026-11-29T09:40:00Z",
+      "uploaded_at_kst": "2026-11-29 18:35:34 KST"
+    },
+    "4": {
+      "video_id": "Qy0B8GbcxEg",
+      "title": "왕초보 Day 04 일본어 단어 10개｜기초 색깔 #shorts",
+      "format_version": "v1",
+      "publish_at_kst": "2026-11-29 18:42 KST",
+      "publish_at_utc": "2026-11-29T09:42:00Z",
+      "uploaded_at_kst": "2026-11-29 18:36:10 KST"
     }
   }
 }
