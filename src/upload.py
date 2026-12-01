@@ -66,20 +66,38 @@ def build_metadata(cfg: dict[str, Any], words: list[dict[str, Any]]) -> tuple[st
     day = words[0]["day"]
     theme_ko = words[0]["theme_ko"]
     theme_tag = words[0]["theme_tag"]
+    v2_start = int(cfg.get("v2_start_day", 999))
+    is_senior = day >= v2_start and str(cfg.get("timing_v2", {}).get("format_style", "")) == "senior"
 
-    title = f"왕초보 Day {day:02d} 일본어 단어 {len(words)}개｜{theme_ko} #shorts"
-    word_lines = "\n".join(
-        f"{w['no']}. {w['ja']} ({w['kana']}) - {w['ko']} / 예: {w['example_ja']} ({w['example_ko']})"
-        for w in words
-    )
-    description = (
-        f"하루 10단어, 3초 퀴즈로 외우는 왕초보 일본어 Day {day:02d} ({theme_ko}) 편입니다.\n"
-        f"마지막 복습 카드를 캡처해서 하루에 한 번씩 눈으로 훑어보세요!\n\n"
-        f"[오늘의 10단어]\n{word_lines}\n\n"
-        f"{cfg['design']['review_cta']}\n"
-        f"#일본어 #왕초보일본어 #일본어단어 {theme_tag} #shorts"
-    )
-    tags = list(cfg["upload"]["tags"]) + [theme_tag.lstrip("#"), theme_ko]
+    if is_senior:
+        title = f"왕초보 Day {day:02d} 일본어 단어 {len(words)}개｜{theme_ko} (한글 발음) #shorts"
+        word_lines = "\n".join(
+            f"{w['no']}. {w['ja']} [{w.get('pronun_ko', w['kana'])}] - {w['ko']} / 예: {w['example_ja']} ({w['example_ko']})"
+            for w in words
+        )
+        cta_txt = cfg.get("design_senior", cfg["design"])["review_cta"]
+        description = (
+            f"큰 글씨와 한글 발음으로 천천히 따라 읽는 왕초보 일본어 Day {day:02d} ({theme_ko}) 편입니다.\n"
+            f"히라가나를 몰라도 소리 내어 따라 읽고, 마지막 복습 카드를 캡처해서 크게 보세요!\n\n"
+            f"[오늘의 {len(words)}단어 · 한글 발음]\n{word_lines}\n\n"
+            f"{cta_txt}\n"
+            f"#일본어 #왕초보일본어 #한글발음일본어 #일본여행일본어 {theme_tag} #shorts"
+        )
+        tags = list(cfg["upload"]["tags"]) + [theme_tag.lstrip("#"), theme_ko, "한글발음일본어", "큰글씨일본어", "시니어일본어"]
+    else:
+        title = f"왕초보 Day {day:02d} 일본어 단어 {len(words)}개｜{theme_ko} #shorts"
+        word_lines = "\n".join(
+            f"{w['no']}. {w['ja']} ({w['kana']}) - {w['ko']} / 예: {w['example_ja']} ({w['example_ko']})"
+            for w in words
+        )
+        description = (
+            f"하루 {len(words)}단어, 3초 퀴즈로 외우는 왕초보 일본어 Day {day:02d} ({theme_ko}) 편입니다.\n"
+            f"마지막 복습 카드를 캡처해서 하루에 한 번씩 눈으로 훑어보세요!\n\n"
+            f"[오늘의 {len(words)}단어]\n{word_lines}\n\n"
+            f"{cfg['design']['review_cta']}\n"
+            f"#일본어 #왕초보일본어 #일본어단어 {theme_tag} #shorts"
+        )
+        tags = list(cfg["upload"]["tags"]) + [theme_tag.lstrip("#"), theme_ko]
     return title, description, tags
 
 

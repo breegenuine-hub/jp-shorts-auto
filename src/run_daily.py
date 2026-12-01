@@ -11,7 +11,7 @@ from pathlib import Path
 
 from auto_words import append_days_if_low
 from fetch_sheet import resolve_words_csv
-from render import get_day_timing, load_day_words, load_settings, render_day_video
+from render import get_day_timing, get_day_words_limit, load_day_words, load_settings, render_day_video
 from upload import upload_scheduled_short
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -82,7 +82,7 @@ def main() -> None:
         print(f"Day {day} was already uploaded (video_id={uploaded[str(day)].get('video_id')}). Skipping.")
         return
 
-    words = load_day_words(csv_path, day, max_words=cfg.get("words_per_video"))
+    words = load_day_words(csv_path, day, max_words=get_day_words_limit(cfg, day))
     out_mp4 = ROOT / "out" / f"day_{day:02d}.mp4"
     print(f"Rendering Day {day:02d} ({words[0]['theme_ko']}, {len(words)} words)...")
     asyncio.run(render_day_video(day, csv_path, out_mp4, cfg))

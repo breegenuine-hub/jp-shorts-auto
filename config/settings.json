@@ -29,8 +29,35 @@
     "review_cta": "구독하고 매일 함께 일본어 공부해요!",
     "review_hint": "캡처해서 외우기"
   },
+  "design_senior": {
+    "theme": "warm-senior",
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "intro_bg": "#F6F1E7",
+    "page_bg": "#FCFBF7",
+    "card_bg": "#FFFFFF",
+    "accent": "#1D4ED8",
+    "accent_soft": "#E8F0FE",
+    "pronun_bg": "#FEF3C7",
+    "pronun_border": "#F59E0B",
+    "pronun_text": "#92400E",
+    "highlight": "#FDE68A",
+    "cta_bg": "#1E293B",
+    "example_bg": "#F5F0E6",
+    "example_border": "#E5DCCB",
+    "text_main": "#111827",
+    "text_muted": "#374151",
+    "safe_x": 64,
+    "safe_top": 200,
+    "safe_bottom": 250,
+    "intro_subtitle": "큰 글씨 · 한글 발음 일본어",
+    "intro_cta": "천천히 듣고 따라 읽어보세요",
+    "review_cta": "구독하고 매일 큰 글씨로 공부해요!",
+    "review_hint": "캡처해서 크게 보기"
+  },
   "words_per_video": 10,
-  "v2_start_day": 11,
+  "v2_start_day": 9,
   "timing_v1": {
     "skip_intro": false,
     "intro_sec": 2.2,
@@ -42,21 +69,28 @@
     "review_sec": 4.8
   },
   "timing_v2": {
-    "skip_intro": true,
-    "countdown_seconds": 2,
-    "countdown_step_sec": 0.98,
-    "answer_extra_sec": 0.35,
-    "read_example_ja": true,
+    "version_tag": "v2_senior",
+    "format_style": "senior",
+    "words_per_video": 8,
+    "skip_intro": false,
+    "intro_sec": 2.3,
+    "countdown_seconds": 3,
+    "countdown_step_sec": 0.96,
+    "speak_ja_on_quiz": true,
+    "answer_extra_sec": 0.45,
+    "read_example_ja": false,
     "show_next_day_teaser": true,
-    "review_sec": 4.2
+    "review_sec": 5.2
   },
   "tts": {
     "ja_voice": "ja-JP-NanamiNeural",
     "ko_voice": "ko-KR-SunHiNeural",
     "ja_rate": "+0%",
+    "ja_rate_senior": "-12%",
     "ja_example_rate": "+10%",
     "ko_rate_v1": "+5%",
-    "ko_rate": "+8%"
+    "ko_rate": "+8%",
+    "ko_rate_senior": "-3%"
   },
   "character": {
     "path": "assets/character.png",
