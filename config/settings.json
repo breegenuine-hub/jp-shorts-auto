@@ -73,14 +73,14 @@
     "format_style": "senior",
     "words_per_video": 8,
     "skip_intro": false,
-    "intro_sec": 2.3,
+    "intro_sec": 2.4,
     "countdown_seconds": 3,
-    "countdown_step_sec": 0.96,
-    "speak_ja_on_quiz": true,
-    "answer_extra_sec": 0.45,
+    "countdown_step_sec": 1.05,
+    "speak_ja_on_quiz": false,
+    "answer_extra_sec": 0.55,
     "read_example_ja": false,
     "show_next_day_teaser": true,
-    "review_sec": 5.2
+    "review_sec": 5.0
   },
   "tts": {
     "ja_voice": "ja-JP-NanamiNeural",

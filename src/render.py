@@ -803,7 +803,7 @@ async def render_day_video(day: int, csv_path: Path, out_mp4: Path, cfg: dict[st
             render_intro_card(cfg, words, intro_png)
             intro_tts = audio_dir / "00_intro_raw.wav"
             if senior:
-                intro_text = f"큰 글씨 왕초보 일본어, 데이 {day_to_eng_ko(day)}! {words[0]['theme_ko']} 편!"
+                intro_text = f"왕초보 일본어, {words[0]['theme_ko']} 편!"
             else:
                 intro_text = f"왕초보 일본어 단어, 데이 {day_to_eng_ko(day)}!"
             await synth_tts_trimmed(intro_text, tts_cfg["ko_voice"], ko_rate, intro_tts, tmp)
