@@ -15,6 +15,7 @@ import csv
 import json
 import math
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -865,7 +866,11 @@ async def render_day_video(day: int, csv_path: Path, out_mp4: Path, cfg: dict[st
             ans_png = frames_dir / f"{n:02d}_ans.png"
             render_answer_card(cfg, w, total, ans_png)
 
-            ko_clean = w["ko"].replace("·", ",")
+            m_num_ko = re.match(r"^\d+\s*\(([^)]+)\)$", w["ko"].strip())
+            if m_num_ko:
+                ko_clean = m_num_ko.group(1).strip()
+            else:
+                ko_clean = re.sub(r"\s*\([^)]*\)", "", w["ko"]).replace("·", ",").strip()
             ko_raw = audio_dir / f"{n:02d}_ko_raw.wav"
             await synth_tts_trimmed(ko_clean, tts_cfg["ko_voice"], ko_rate, ko_raw, tmp)
 
