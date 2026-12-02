@@ -292,15 +292,15 @@ def draw_senior_split_top(
         word_illus = alt_illus if alt_illus.exists() else word_illus
 
     if word_illus.exists():
-        im = load_clean_illustration(word_illus, 320, 220)
-        img.alpha_composite(im, dest=(cx - im.width // 2, st + 94))
-        wy = st + 412
+        im = load_clean_illustration(word_illus, 400, 280)
+        img.alpha_composite(im, dest=(cx - im.width // 2, st + 86))
+        wy = st + 468
     else:
-        wy = st + 290
+        wy = st + 320
 
     if word["kana"] != word["ja"]:
-        draw_centered_text(draw, cx, wy - 68, word["kana"], get_font(46, bold=True, prefer_jp=True), top_muted)
-    f_ja = fit_font(draw, word["ja"], W - sx * 2 - 20, 168, 78, bold=True, prefer_jp=True)
+        draw_centered_text(draw, cx, wy - 76, word["kana"], get_font(54, bold=True, prefer_jp=True), top_muted)
+    f_ja = fit_font(draw, word["ja"], W - sx * 2 - 20, 192, 86, bold=True, prefer_jp=True)
     draw_centered_text(draw, cx, wy, word["ja"], f_ja, d["text_main"])
     return split_y
 
@@ -515,7 +515,7 @@ def render_quiz_card(
         split_y = draw_senior_split_top(img, draw, cfg, word, total, timer_ratio=timer_ratio)
 
         # Bottom white zone: ultra-clean calm "?" placeholder (no heavy circle ring or redundant seconds)
-        draw_centered_text(draw, cx, split_y + 240, "?", get_font(168, bold=True), "#D1E3D6")
+        draw_centered_text(draw, cx, split_y + 205, "?", get_font(168, bold=True), "#D1E3D6")
     else:
         draw_slate_quiz_header(draw, cfg, word["theme_tag"], day)
         word_y = st + 420
@@ -576,11 +576,11 @@ def render_answer_card(
         split_y = draw_senior_split_top(img, draw, cfg, word, total)
 
         # Bottom white zone: Pronunciation -> Highlighted Korean Meaning -> Thin Divider -> Example
-        pronun_y = split_y + 78
+        pronun_y = split_y + 62
         f_pr = fit_font(draw, word["pronun_ko"], inner_w - 40, 64, 42, bold=True)
         _, pr_h = draw_centered_text(draw, cx, pronun_y, word["pronun_ko"], f_pr, d["accent"])
 
-        ans_y = pronun_y + pr_h + 52
+        ans_y = pronun_y + pr_h + 44
         f_ans = fit_font(draw, word["ko"], inner_w - 40, 118, 64, bold=True)
         ab = draw.textbbox((0, 0), word["ko"], font=f_ans)
         aw, ah = ab[2] - ab[0], ab[3] - ab[1]
@@ -590,14 +590,14 @@ def render_answer_card(
         draw.rounded_rectangle((cx - aw / 2 - hl_pad, hl_top, cx + aw / 2 + hl_pad, hl_bot), radius=12, fill=d["highlight"])
         draw_centered_text(draw, cx, ans_y, word["ko"], f_ans, d["text_main"])
 
-        div_y = hl_bot + 72
+        div_y = hl_bot + 58
         draw.line((cx - 220, div_y, cx + 220, div_y), fill="#E2E8F0", width=3)
 
         f_ex_ja = fit_font(draw, word["example_ja"], inner_w - 20, 54, 34, bold=True, prefer_jp=True)
-        _, ex_jh = draw_centered_text(draw, cx, div_y + 52, word["example_ja"], f_ex_ja, "#1F2937")
+        _, ex_jh = draw_centered_text(draw, cx, div_y + 44, word["example_ja"], f_ex_ja, "#1F2937")
 
         f_ex_ko = fit_font(draw, word["example_ko"], inner_w - 20, 44, 30, bold=False)
-        draw_centered_text(draw, cx, div_y + 52 + ex_jh + 28, word["example_ko"], f_ex_ko, d["text_muted"])
+        draw_centered_text(draw, cx, div_y + 44 + ex_jh + 24, word["example_ko"], f_ex_ko, d["text_muted"])
     else:
         draw_slate_quiz_header(draw, cfg, word["theme_tag"], day)
         word_y = st + 350
