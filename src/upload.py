@@ -20,6 +20,7 @@ KST = timezone(timedelta(hours=9))
 SCOPES = [
     "https://www.googleapis.com/auth/youtube.upload",
     "https://www.googleapis.com/auth/youtube",
+    "https://www.googleapis.com/auth/youtube.force-ssl",
 ]
 PLAYLIST_SCOPES = {
     "https://www.googleapis.com/auth/youtube",
