@@ -2,14 +2,23 @@ name: Daily Japanese Shorts Auto Upload
 
 on:
   schedule:
-    # 매일 새벽 05:15 KST (UTC 전날 20:15) 자동 실행 → 당일 06:00~08:00 KST 랜덤 시각 예약 공개
-    - cron: "15 20 * * *"
+    # 매일 밤 21:15 KST (UTC 12:15) 실행 → 다음 날 오전(07:00~07:45) + 저녁(18:30~19:15) 2편 미리 예약 업로드
+    # (GitHub Actions 크론이 5~8시간 지연되어도 다음 날 오전 공개 전 100% 예약 완료)
+    - cron: "15 12 * * *"
   workflow_dispatch:
     inputs:
       day:
         description: "특정 Day 번호 지정 (비우면 다음 미업로드 Day 자동 선택)"
         required: false
         default: ""
+      slot:
+        description: "슬롯 선택 (both / morning / evening)"
+        required: false
+        default: "both"
+      for_tomorrow:
+        description: "내일 날짜로 예약 (체크 해제 시 오늘 남은 슬롯 예약)"
+        type: boolean
+        default: false
       dry_run:
         description: "체크하면 업로드 없이 MP4 테스트 렌더만 실행 (아티팩트 다운로드 가능)"
         type: boolean
@@ -38,18 +47,28 @@ jobs:
       - name: Install Python dependencies
         run: pip install -r requirements.txt
 
-      - name: Render & Upload Short
+      - name: Render & Upload Shorts (2/day + Playlist)
         env:
           YOUTUBE_TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN_JSON }}
           SHEET_CSV_URL: ${{ secrets.SHEET_CSV_URL }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           ARGS=""
-          if [ -n "${{ github.event.inputs.day }}" ]; then
-            ARGS="$ARGS --day ${{ github.event.inputs.day }}"
-          fi
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
-            ARGS="$ARGS --dry-run"
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            ARGS="--slot both --for-tomorrow"
+          else
+            if [ -n "${{ github.event.inputs.day }}" ]; then
+              ARGS="$ARGS --day ${{ github.event.inputs.day }}"
+            fi
+            if [ -n "${{ github.event.inputs.slot }}" ]; then
+              ARGS="$ARGS --slot ${{ github.event.inputs.slot }}"
+            fi
+            if [ "${{ github.event.inputs.for_tomorrow }}" = "true" ]; then
+              ARGS="$ARGS --for-tomorrow"
+            fi
+            if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+              ARGS="$ARGS --dry-run"
+            fi
           fi
           python src/run_daily.py $ARGS
 
@@ -69,6 +88,6 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           if ! git diff --quiet state/uploaded.json data/words.csv; then
             git add state/uploaded.json data/words.csv
-            git commit -m "chore: daily upload state and word bank sync"
+            git commit -m "chore: daily 2-slot upload state and word bank sync"
             git push
           fi

@@ -2,9 +2,21 @@
   "channel_name": "왕초보 일본어",
   "series_prefix": "왕초보",
   "publish_window_kst": {
-    "start": "06:00",
-    "end": "08:00"
+    "start": "07:00",
+    "end": "07:45"
   },
+  "publish_slots_kst": [
+    {
+      "name": "morning",
+      "start": "07:00",
+      "end": "07:45"
+    },
+    {
+      "name": "evening",
+      "start": "18:30",
+      "end": "19:15"
+    }
+  ],
   "design": {
     "theme": "cool-slate",
     "width": 1080,
@@ -102,6 +114,9 @@
     "category_id": "27",
     "default_language": "ko",
     "default_audio_language": "ja",
+    "playlist_id": "",
+    "playlist_title": "왕초보 일본어 단어 퀴즈",
+    "playlist_description": "매일 오전·저녁 하루 2편씩, 그림과 한글 발음으로 쉽게 익히는 왕초보 일본어 단어 쇼츠 시리즈입니다.",
     "tags": [
       "일본어",
       "왕초보일본어",

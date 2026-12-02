@@ -5,61 +5,161 @@ from __future__ import annotations
 import json
 import os
 import random
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
 from googleapiclient.http import MediaFileUpload
 
 ROOT = Path(__file__).resolve().parent.parent
 KST = timezone(timedelta(hours=9))
-SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
+SCOPES = [
+    "https://www.googleapis.com/auth/youtube.upload",
+    "https://www.googleapis.com/auth/youtube",
+]
+PLAYLIST_SCOPES = {
+    "https://www.googleapis.com/auth/youtube",
+    "https://www.googleapis.com/auth/youtube.force-ssl",
+}
 
 
 def load_credentials() -> Credentials:
     raw = os.environ.get("YOUTUBE_TOKEN_JSON", "").strip()
     if raw:
         info = json.loads(raw)
-        creds = Credentials.from_authorized_user_info(info, SCOPES)
+        creds = Credentials.from_authorized_user_info(info)
     else:
         token_path = ROOT / "secrets" / "token.json"
         if not token_path.exists():
             raise FileNotFoundError(
                 "Neither YOUTUBE_TOKEN_JSON env var nor secrets/token.json found. Run src/auth_once.py first."
             )
-        creds = Credentials.from_authorized_user_file(str(token_path), SCOPES)
+        creds = Credentials.from_authorized_user_file(str(token_path))
 
     if creds.expired and creds.refresh_token:
         creds.refresh(Request())
     return creds
 
 
-def compute_random_publish_at(start_kst: str = "06:00", end_kst: str = "08:00") -> tuple[str, str]:
-    """Pick a random publish time between start_kst and end_kst (inclusive).
+def has_playlist_scope(creds: Credentials) -> bool:
+    granted = set(creds.scopes or [])
+    return bool(granted & PLAYLIST_SCOPES)
 
-    Returns (utc_iso_z, kst_readable).
-    If the window has already passed (or < 15 min remains) today, schedules for tomorrow.
-    """
+
+def ensure_playlist(youtube: Any, cfg: dict[str, Any]) -> str:
+    """Return configured or title-matched playlist ID, creating a public playlist if needed."""
+    up = cfg.get("upload", {})
+    configured_id = str(up.get("playlist_id", "")).strip()
+    if configured_id:
+        return configured_id
+
+    title = str(up.get("playlist_title", "왕초보 일본어 단어 퀴즈")).strip()
+    desc = str(up.get("playlist_description", "")).strip()
+
+    # Search existing channel playlists by exact title
+    req = youtube.playlists().list(part="snippet", mine=True, maxResults=50)
+    resp = req.execute()
+    for item in resp.get("items", []):
+        if item.get("snippet", {}).get("title", "").strip() == title:
+            return item["id"]
+
+    # Create new public playlist
+    created = (
+        youtube.playlists()
+        .insert(
+            part="snippet,status",
+            body={
+                "snippet": {"title": title, "description": desc, "defaultLanguage": "ko"},
+                "status": {"privacyStatus": "public"},
+            },
+        )
+        .execute()
+    )
+    pl_id = created["id"]
+    print(f"Created playlist '{title}' (id={pl_id})")
+    return pl_id
+
+
+def add_video_to_playlist(youtube: Any, creds: Credentials, video_id: str, cfg: dict[str, Any]) -> str | None:
+    """Add video_id to the series playlist if credentials have playlist permission."""
+    if not has_playlist_scope(creds):
+        print("[WARN] Playlist add skipped: token only has 'youtube.upload' scope. Re-run 'python src/auth_once.py' once to enable auto-playlist.")
+        return None
+    try:
+        pl_id = ensure_playlist(youtube, cfg)
+        # Avoid duplicate entries
+        existing_ids: set[str] = set()
+        page_token: str | None = None
+        while True:
+            resp = (
+                youtube.playlistItems()
+                .list(part="contentDetails", playlistId=pl_id, maxResults=50, pageToken=page_token)
+                .execute()
+            )
+            for it in resp.get("items", []):
+                vid = it.get("contentDetails", {}).get("videoId")
+                if vid:
+                    existing_ids.add(vid)
+            page_token = resp.get("nextPageToken")
+            if not page_token:
+                break
+
+        if video_id not in existing_ids:
+            youtube.playlistItems().insert(
+                part="snippet",
+                body={
+                    "snippet": {
+                        "playlistId": pl_id,
+                        "resourceId": {"kind": "youtube#video", "videoId": video_id},
+                    }
+                },
+            ).execute()
+            print(f"Added video_id={video_id} to playlist={pl_id}")
+        else:
+            print(f"video_id={video_id} already in playlist={pl_id}")
+        return pl_id
+    except HttpError as exc:
+        print(f"[WARN] Playlist add failed (upload succeeded): {exc}")
+        return None
+
+
+def compute_slot_publish_at(
+    start_kst: str,
+    end_kst: str,
+    target_date_kst: date | None = None,
+) -> tuple[str, str]:
+    """Pick a random publish time in [start_kst, end_kst] on target_date_kst (or today/tomorrow)."""
     sh, sm = [int(x) for x in start_kst.split(":")]
     eh, em = [int(x) for x in end_kst.split(":")]
     now_kst = datetime.now(KST)
+    base_date = target_date_kst or now_kst.date()
 
-    win_start = now_kst.replace(hour=sh, minute=sm, second=0, microsecond=0)
-    win_end = now_kst.replace(hour=eh, minute=em, second=0, microsecond=0)
-    if win_end <= now_kst + timedelta(minutes=15):
+    win_start = datetime(base_date.year, base_date.month, base_date.day, sh, sm, 0, tzinfo=KST)
+    win_end = datetime(base_date.year, base_date.month, base_date.day, eh, em, 0, tzinfo=KST)
+
+    if target_date_kst is None and win_end <= now_kst + timedelta(minutes=15):
         win_start += timedelta(days=1)
         win_end += timedelta(days=1)
 
     earliest = max(win_start, now_kst + timedelta(minutes=15))
-    total_mins = max(0, int((win_end - earliest).total_seconds() // 60))
-    offset_mins = random.randint(0, total_mins)
-    chosen_kst = earliest + timedelta(minutes=offset_mins)
+    if earliest > win_end:
+        chosen_kst = earliest
+    else:
+        total_mins = max(0, int((win_end - earliest).total_seconds() // 60))
+        chosen_kst = earliest + timedelta(minutes=random.randint(0, total_mins))
+
     utc_iso = chosen_kst.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     kst_str = chosen_kst.strftime("%Y-%m-%d %H:%M KST")
     return utc_iso, kst_str
+
+
+def compute_random_publish_at(start_kst: str = "07:00", end_kst: str = "07:45") -> tuple[str, str]:
+    """Backwards-compatible helper for single-window scheduling."""
+    return compute_slot_publish_at(start_kst, end_kst, target_date_kst=None)
 
 
 def build_metadata(cfg: dict[str, Any], words: list[dict[str, Any]]) -> tuple[str, str, list[str]]:
@@ -106,17 +206,22 @@ def upload_scheduled_short(
     cfg: dict[str, Any],
     words: list[dict[str, Any]],
     publish_at_utc: str | None = None,
+    publish_at_kst: str | None = None,
 ) -> dict[str, str]:
     creds = load_credentials()
     youtube = build("youtube", "v3", credentials=creds)
 
     title, description, tags = build_metadata(cfg, words)
-    win = cfg.get("publish_window_kst", {"start": "06:00", "end": "08:00"})
+    win = cfg.get("publish_window_kst", {"start": "07:00", "end": "07:45"})
     if publish_at_utc:
         publish_at = publish_at_utc
-        publish_at_kst = publish_at_utc
+        if publish_at_kst:
+            pub_kst_readable = publish_at_kst
+        else:
+            dt_utc = datetime.fromisoformat(publish_at_utc.replace("Z", "+00:00"))
+            pub_kst_readable = dt_utc.astimezone(KST).strftime("%Y-%m-%d %H:%M KST")
     else:
-        publish_at, publish_at_kst = compute_random_publish_at(win["start"], win["end"])
+        publish_at, pub_kst_readable = compute_random_publish_at(win["start"], win["end"])
 
     body = {
         "snippet": {
@@ -141,5 +246,28 @@ def upload_scheduled_short(
         _, response = request.next_chunk()
 
     video_id = response["id"]
-    print(f"Uploaded video_id={video_id} | publishAt={publish_at_kst} ({publish_at}) | title={title}")
-    return {"video_id": video_id, "publish_at": publish_at, "publish_at_kst": publish_at_kst, "title": title}
+    print(f"Uploaded video_id={video_id} | publishAt={pub_kst_readable} ({publish_at}) | title={title}")
+    playlist_id = add_video_to_playlist(youtube, creds, video_id, cfg)
+    res = {
+        "video_id": video_id,
+        "publish_at": publish_at,
+        "publish_at_kst": pub_kst_readable,
+        "title": title,
+    }
+    if playlist_id:
+        res["playlist_id"] = playlist_id
+    return res
+
+
+def sync_all_uploaded_to_playlist(cfg: dict[str, Any], uploaded_days: dict[str, Any]) -> str | None:
+    """Backfill all already-uploaded Day videos into the series playlist in ascending Day order."""
+    creds = load_credentials()
+    if not has_playlist_scope(creds):
+        raise PermissionError("Token does not have 'youtube' playlist scope. Run 'python src/auth_once.py' first.")
+    youtube = build("youtube", "v3", credentials=creds)
+    pl_id: str | None = None
+    for d_key in sorted(uploaded_days.keys(), key=lambda x: int(x)):
+        vid = uploaded_days[d_key].get("video_id")
+        if vid:
+            pl_id = add_video_to_playlist(youtube, creds, vid, cfg)
+    return pl_id
