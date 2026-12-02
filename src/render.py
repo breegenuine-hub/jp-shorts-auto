@@ -225,6 +225,117 @@ def draw_pronun_pill(
     return ph
 
 
+def load_clean_illustration(path: Path, max_w: int, max_h: int) -> Image.Image:
+    """Load a pre-rendered PNG illustration and make its light cream/white backdrop transparent."""
+    im = Image.open(path).convert("RGBA")
+    scale = min(max_w / im.width, max_h / im.height)
+    nw, nh = int(im.width * scale), int(im.height * scale)
+    im = im.resize((nw, nh), Image.Resampling.LANCZOS)
+    px = im.load()
+    for y in range(nh):
+        for x in range(nw):
+            r, g, b, a = px[x, y]
+            if r > 245 and g > 244 and b > 238:
+                px[x, y] = (r, g, b, 0)
+    return im
+
+
+def draw_senior_split_top(
+    img: Image.Image,
+    draw: ImageDraw.ImageDraw,
+    cfg: dict[str, Any],
+    word: dict[str, Any],
+    total: int,
+    timer_ratio: float | None = None,
+) -> int:
+    """Draw the FIXED sage-green top panel (header + word illustration + Japanese word) + split line.
+
+    During Quiz, `timer_ratio` (1.0 -> 0.0) renders a smooth shrinking green countdown bar right on the split line.
+    During Answer, `timer_ratio=None` draws a clean subtle divider line.
+    Returns split_y.
+    """
+    day = word["day"]
+    d = get_day_design(cfg, day)
+    W = d["width"]
+    sx, st = d["safe_x"], d["safe_top"]
+    cx = W // 2
+    split_y = int(d.get("split_y", 890))
+    top_bg = d.get("top_bg", "#EEF5F0")
+    top_muted = d.get("text_top_muted", "#4B6353")
+    split_border = d.get("split_border", "#D1E3D6")
+
+    # Fixed sage-green top panel
+    draw.rectangle((0, 0, W, split_y), fill=top_bg)
+
+    # Split boundary: live shrinking countdown bar during Quiz, clean subtle rule during Answer
+    if timer_ratio is not None:
+        bar_h = 12
+        draw.rectangle((0, split_y - bar_h // 2, W, split_y + bar_h // 2), fill=split_border)
+        clamped = max(0.0, min(1.0, float(timer_ratio)))
+        fill_w = int(W * clamped)
+        if fill_w > 0:
+            draw.rectangle((0, split_y - bar_h // 2, fill_w, split_y + bar_h // 2), fill=d["accent"])
+    else:
+        draw.rectangle((0, split_y - 2, W, split_y + 2), fill=split_border)
+
+    # Minimal 1-line header inside top panel
+    f_hdr = get_font(38, bold=True)
+    draw.text((sx, st), f"DAY {day:02d} · {word['theme_ko']}", font=f_hdr, fill=top_muted)
+    rt = f"{word['no']} / {total}"
+    rb = draw.textbbox((0, 0), rt, font=f_hdr)
+    draw.text((W - sx - (rb[2] - rb[0]), st), rt, font=f_hdr, fill=d["accent"])
+
+    # Word picture hint (seamlessly blended onto sage-green top)
+    word_illus = ROOT / "assets" / "words" / f"d{day:02d}_{word['no']:02d}.png"
+    if not word_illus.exists():
+        alt_illus = ROOT / "assets" / "words" / f"{word['kana']}.png"
+        word_illus = alt_illus if alt_illus.exists() else word_illus
+
+    if word_illus.exists():
+        im = load_clean_illustration(word_illus, 320, 220)
+        img.alpha_composite(im, dest=(cx - im.width // 2, st + 94))
+        wy = st + 412
+    else:
+        wy = st + 290
+
+    if word["kana"] != word["ja"]:
+        draw_centered_text(draw, cx, wy - 68, word["kana"], get_font(46, bold=True, prefer_jp=True), top_muted)
+    f_ja = fit_font(draw, word["ja"], W - sx * 2 - 20, 168, 78, bold=True, prefer_jp=True)
+    draw_centered_text(draw, cx, wy, word["ja"], f_ja, d["text_main"])
+    return split_y
+
+
+def draw_senior_minimal_header(
+    draw: ImageDraw.ImageDraw,
+    cfg: dict[str, Any],
+    day: int,
+    theme_ko: str,
+    current_no: int,
+    total: int,
+) -> None:
+    """Minimal single-line senior header + thin progress bar (replaces top/bottom pills)."""
+    d = get_day_design(cfg, day)
+    sx = d["safe_x"]
+    y = d["safe_top"] + 8
+    W = d["width"]
+
+    left_txt = f"DAY {day:02d} · {theme_ko}"
+    f_hdr = get_font(38, bold=True)
+    draw.text((sx, y), left_txt, font=f_hdr, fill="#6B7280")
+
+    right_txt = f"{current_no} / {total}"
+    rb = draw.textbbox((0, 0), right_txt, font=f_hdr)
+    draw.text((W - sx - (rb[2] - rb[0]), y), right_txt, font=f_hdr, fill=d["accent"])
+
+    # Thin progress bar below header
+    bar_y = y + 64
+    bar_h = 8
+    bar_w = W - sx * 2
+    draw.rounded_rectangle((sx, bar_y, sx + bar_w, bar_y + bar_h), radius=4, fill="#E8E2D5")
+    fill_w = max(16, int(bar_w * (current_no / max(1, total))))
+    draw.rounded_rectangle((sx, bar_y, sx + fill_w, bar_y + bar_h), radius=4, fill=d["accent"])
+
+
 def draw_slate_quiz_header(
     draw: ImageDraw.ImageDraw,
     cfg: dict[str, Any],
@@ -292,46 +403,71 @@ def render_intro_card(cfg: dict[str, Any], words: list[dict[str, Any]], out_png:
     img = Image.new("RGBA", (W, H), d["intro_bg"])
     draw = ImageDraw.Draw(img)
 
-    # Top pill badge
-    badge_txt = f"큰 글씨 · 한글 발음  DAY {day:02d}" if senior else f"{cfg['series_prefix']} DAY {day:02d}"
-    f_badge = get_font(42, bold=True)
-    bb = draw.textbbox((0, 0), badge_txt, font=f_badge)
-    tw, th = bb[2] - bb[0], bb[3] - bb[1]
-    dot_r = 10
-    bw = tw + 96 + dot_r * 2
-    bh = th + 40
-    by = st + (76 if senior else 110)
-    bx0 = cx - bw / 2
-    outline_col = "#D6CBB8" if senior else "#E2E8F0"
-    draw.rounded_rectangle((bx0, by, bx0 + bw, by + bh), radius=bh // 2, fill="#FFFFFF", outline=outline_col, width=3)
-    dot_cx = bx0 + 44
-    dot_cy = by + bh / 2
-    draw.ellipse((dot_cx - dot_r, dot_cy - dot_r, dot_cx + dot_r, dot_cy + dot_r), fill=d["accent"])
-    draw.text((dot_cx + 26, by + (bh - th) / 2 - bb[1]), badge_txt, font=f_badge, fill="#1F2937" if senior else "#475569")
-
     if senior:
-        # Senior cover: theme title bold + "필수 단어 8개"
-        f_theme = fit_font(draw, first["theme_ko"], W - sx * 2, 82, 54, bold=True)
-        _, th_h = draw_centered_text(draw, cx, by + bh + 54, first["theme_ko"], f_theme, d["text_main"])
-        draw_centered_text(draw, cx, by + bh + 54 + th_h + 36, f"필수 단어 {len(words)}개", get_font(112, bold=True), d["accent"])
+        # Candidate 2: Sage Poster + Big Circular Spotlight Illustration (high legibility on mobile grid)
+        top_bg = d.get("top_bg", "#EEF5F0")
+        deep_g = d.get("cta_bg", "#14532D")
+        split_border = d.get("split_border", "#D1E3D6")
 
-        # Preview card with big Japanese word + warm amber Korean pronunciation pill
-        cbox = (sx, st + 540, W - sx, st + 1140)
-        draw.rounded_rectangle((cbox[0], cbox[1] + 10, cbox[2], cbox[3] + 10), radius=40, fill="#E2DACB")
-        draw.rounded_rectangle(cbox, radius=40, fill="#FFFFFF", outline="#DDD3C2", width=4)
+        img = Image.new("RGBA", (W, H), top_bg)
+        draw = ImageDraw.Draw(img)
 
-        word_top = cbox[1] + 125
-        if first["kana"] != first["ja"]:
-            draw_centered_text(draw, cx, cbox[1] + 54, first["kana"], get_font(50, bold=False, prefer_jp=True), "#475569")
-        f_word = fit_font(draw, first["ja"], (cbox[2] - cbox[0]) - 90, 148, 72, bold=True, prefer_jp=True)
-        _, jh = draw_centered_text(draw, cx, word_top, first["ja"], f_word, d["text_main"])
-        ph = draw_pronun_pill(draw, cx, word_top + jh + 44, first["pronun_ko"], d, max_width=(cbox[2] - cbox[0]) - 60, font_size=64)
-        draw_centered_text(draw, cx, word_top + jh + 44 + ph + 44, d["intro_cta"], get_font(48, bold=True), d["accent"])
+        # Top solid deep-green ribbon pill ("왕초보 일본어  DAY 09")
+        pill_txt = f"{cfg['channel_name']}  DAY {day:02d}"
+        f_p = get_font(52, bold=True)
+        pb = draw.textbbox((0, 0), pill_txt, font=f_p)
+        pw, ph = (pb[2] - pb[0]) + 96, (pb[3] - pb[1]) + 46
+        py = 220
+        draw.rounded_rectangle((cx - pw // 2, py, cx + pw // 2, py + ph), radius=ph // 2, fill=deep_g)
+        draw_centered_text(draw, cx, py + 23, pill_txt, f_p, "#FFFFFF")
 
-        # Bottom reassurance tag
-        draw_centered_text(draw, cx, H - sb - 96, "히라가나 몰라도 괜찮아요 · 소리로 따라 읽기", get_font(42, bold=True), d["text_muted"])
+        # Huge bold theme title
+        f_theme = fit_font(draw, first["theme_ko"], W - sx * 2, 132, 76, bold=True)
+        draw_centered_text(draw, cx, 390, first["theme_ko"], f_theme, d["text_main"])
+
+        # Mint-highlighted "필수 단어 8개"
+        sub_txt = f"필수 단어 {len(words)}개"
+        f_s = get_font(104, bold=True)
+        sb_box = draw.textbbox((0, 0), sub_txt, font=f_s)
+        sw, sh = sb_box[2] - sb_box[0], sb_box[3] - sb_box[1]
+        sy = 575
+        draw.rounded_rectangle((cx - sw // 2 - 28, sy + int(sh * 0.54), cx + sw // 2 + 28, sy + sh + 16), radius=14, fill="#BBF7D0")
+        draw_centered_text(draw, cx, sy, sub_txt, f_s, d["accent"])
+
+        # White circular spotlight + Giant Theme Illustration
+        r = 290
+        icy = 1090
+        draw.ellipse((cx - r, icy - r, cx + r, icy + r), fill="#FFFFFF", outline=split_border, width=6)
+        theme_key = first["theme_tag"].lstrip("#").strip()
+        illus_path = ROOT / "assets" / "themes" / f"{theme_key}.png"
+        if not illus_path.exists():
+            illus_path = ROOT / "assets" / "themes" / "default.png"
+        if illus_path.exists():
+            illus = load_clean_illustration(illus_path, 520, 360)
+            img.alpha_composite(illus, dest=(cx - illus.width // 2, icy - illus.height // 2 - 6))
+        else:
+            f_word = fit_font(draw, first["ja"], 460, 148, 72, bold=True, prefer_jp=True)
+            draw_centered_text(draw, cx, icy - 70, first["ja"], f_word, d["text_main"])
+
+        # Bottom bold tagline
+        draw_centered_text(draw, cx, 1455, "한글 발음 · 3초 퀴즈", get_font(56, bold=True), deep_g)
     else:
         # Original v1 cover
+        badge_txt = f"{cfg['series_prefix']} DAY {day:02d}"
+        f_badge = get_font(42, bold=True)
+        bb = draw.textbbox((0, 0), badge_txt, font=f_badge)
+        tw, th = bb[2] - bb[0], bb[3] - bb[1]
+        dot_r = 10
+        bw = tw + 96 + dot_r * 2
+        bh = th + 38
+        by = st + 110
+        bx0 = cx - bw / 2
+        draw.rounded_rectangle((bx0, by, bx0 + bw, by + bh), radius=bh // 2, fill="#FFFFFF", outline="#E2E8F0", width=3)
+        dot_cx = bx0 + 44
+        dot_cy = by + bh / 2
+        draw.ellipse((dot_cx - dot_r, dot_cy - dot_r, dot_cx + dot_r, dot_cy + dot_r), fill=d["accent"])
+        draw.text((dot_cx + 26, by + (bh - th) / 2 - bb[1]), badge_txt, font=f_badge, fill="#475569")
+
         draw_centered_text(draw, cx, by + bh + 66, d["intro_subtitle"], get_font(78, bold=True), d["text_main"])
         draw_centered_text(draw, cx, by + bh + 178, f"{len(words)}개", get_font(164, bold=True), d["accent"])
 
@@ -358,6 +494,7 @@ def render_quiz_card(
     total: int,
     countdown: int,
     out_png: Path,
+    timer_ratio: float | None = None,
 ) -> None:
     day = word["day"]
     senior = is_senior_day(cfg, day)
@@ -369,47 +506,18 @@ def render_quiz_card(
     img = Image.new("RGBA", (W, H), d["page_bg"])
     draw = ImageDraw.Draw(img)
 
-    draw_slate_quiz_header(draw, cfg, word["theme_tag"], day)
-
     if senior:
-        word_y = st + 300
-        if word["kana"] != word["ja"]:
-            draw_centered_text(draw, cx, word_y - 84, word["kana"], get_font(54, bold=True, prefer_jp=True), "#475569")
-        f_ja = fit_font(draw, word["ja"], W - sx * 2 - 30, 174, 80, bold=True, prefer_jp=True)
-        _, ja_h = draw_centered_text(draw, cx, word_y, word["ja"], f_ja, d["text_main"])
+        # FIXED sage-green top panel + smoothly shrinking green countdown bar right on split_y=890
+        if timer_ratio is None:
+            _, day_timing = get_day_timing(cfg, day)
+            max_cnt = max(1, int(day_timing.get("countdown_seconds", 3)))
+            timer_ratio = countdown / float(max_cnt)
+        split_y = draw_senior_split_top(img, draw, cfg, word, total, timer_ratio=timer_ratio)
 
-        # Prominent Korean pronunciation pill right below Japanese word
-        pill_y = word_y + ja_h + 52
-        pill_h = draw_pronun_pill(draw, cx, pill_y, word["pronun_ko"], d, max_width=W - sx * 2, font_size=70)
-
-        # Prompt
-        prompt_y = pill_y + pill_h + 62
-        draw_centered_text(draw, cx, prompt_y, "무슨 뜻일까요?", get_font(56, bold=True), d["text_muted"])
-
-        # Bold high-contrast countdown ring with Korean "3초 / 2초 / 1초"
-        ring_r = 122
-        ring_w = 14
-        cy = prompt_y + 230
-        bbox = (cx - ring_r, cy - ring_r, cx + ring_r, cy + ring_r)
-        draw.ellipse(bbox, outline="#E5DCCB", width=ring_w)
-        _, day_timing = get_day_timing(cfg, day)
-        max_cnt = max(1, int(day_timing.get("countdown_seconds", 3)))
-        sweep = int(360 * (countdown / float(max_cnt)))
-        draw.arc(bbox, start=-90, end=-90 + sweep, fill=d["accent"], width=ring_w)
-
-        num_str = str(countdown)
-        unit_str = "초"
-        f_num = get_font(104, bold=True)
-        f_unit = get_font(54, bold=True)
-        nb = draw.textbbox((0, 0), num_str, font=f_num)
-        ub = draw.textbbox((0, 0), unit_str, font=f_unit)
-        nw, nh = nb[2] - nb[0], nb[3] - nb[1]
-        uw, uh = ub[2] - ub[0], ub[3] - ub[1]
-        total_w = nw + 6 + uw
-        start_x = cx - total_w / 2
-        draw.text((start_x, cy - nh / 2 - nb[1]), num_str, font=f_num, fill=d["accent"])
-        draw.text((start_x + nw + 6, cy + nh / 2 - uh - ub[1] - 4), unit_str, font=f_unit, fill=d["accent"])
+        # Bottom white zone: ultra-clean calm "?" placeholder (no heavy circle ring or redundant seconds)
+        draw_centered_text(draw, cx, split_y + 240, "?", get_font(168, bold=True), "#D1E3D6")
     else:
+        draw_slate_quiz_header(draw, cfg, word["theme_tag"], day)
         word_y = st + 420
         if word["kana"] != word["ja"]:
             draw_centered_text(draw, cx, word_y - 84, word["kana"], get_font(50, bold=False, prefer_jp=True), "#94A3B8")
@@ -440,8 +548,8 @@ def render_quiz_card(
         start_x = cx - total_w / 2
         draw.text((start_x, cy - nh / 2 - nb[1]), num_str, font=f_num, fill=d["accent"])
         draw.text((start_x + nw + 6, cy + nh / 2 - uh - ub[1] - 4), unit_str, font=f_unit, fill=d["accent"])
+        draw_bottom_counter_pill(draw, cfg, word["no"], total, day=day)
 
-    draw_bottom_counter_pill(draw, cfg, word["no"], total, day=day)
     paste_optional_character(img, cfg)
     img.convert("RGB").save(out_png)
 
@@ -463,40 +571,35 @@ def render_answer_card(
     img = Image.new("RGBA", (W, H), d["page_bg"])
     draw = ImageDraw.Draw(img)
 
-    draw_slate_quiz_header(draw, cfg, word["theme_tag"], day)
-
     if senior:
-        word_y = st + 250
-        if word["kana"] != word["ja"]:
-            draw_centered_text(draw, cx, word_y - 78, word["kana"], get_font(50, bold=True, prefer_jp=True), "#475569")
-        f_ja = fit_font(draw, word["ja"], inner_w - 30, 160, 76, bold=True, prefer_jp=True)
-        _, ja_h = draw_centered_text(draw, cx, word_y, word["ja"], f_ja, d["text_main"])
+        # FIXED sage-green top panel — 100% identical to Quiz so picture + Japanese stay rock-solid!
+        split_y = draw_senior_split_top(img, draw, cfg, word, total)
 
-        pill_y = word_y + ja_h + 38
-        pill_h = draw_pronun_pill(draw, cx, pill_y, word["pronun_ko"], d, max_width=inner_w, font_size=62)
+        # Bottom white zone: Pronunciation -> Highlighted Korean Meaning -> Thin Divider -> Example
+        pronun_y = split_y + 78
+        f_pr = fit_font(draw, word["pronun_ko"], inner_w - 40, 64, 42, bold=True)
+        _, pr_h = draw_centered_text(draw, cx, pronun_y, word["pronun_ko"], f_pr, d["accent"])
 
-        # Big Korean meaning with warm yellow highlighter (#FDE68A)
-        ans_y = pill_y + pill_h + 62
-        f_ans = fit_font(draw, word["ko"], inner_w - 60, 108, 60, bold=True)
+        ans_y = pronun_y + pr_h + 52
+        f_ans = fit_font(draw, word["ko"], inner_w - 40, 118, 64, bold=True)
         ab = draw.textbbox((0, 0), word["ko"], font=f_ans)
         aw, ah = ab[2] - ab[0], ab[3] - ab[1]
-        hl_pad = 28
-        hl_top = ans_y + int(ah * 0.52)
+        hl_pad = 30
+        hl_top = ans_y + int(ah * 0.54)
         hl_bot = ans_y + ah + 14
         draw.rounded_rectangle((cx - aw / 2 - hl_pad, hl_top, cx + aw / 2 + hl_pad, hl_bot), radius=12, fill=d["highlight"])
         draw_centered_text(draw, cx, ans_y, word["ko"], f_ans, d["text_main"])
 
-        # High-contrast warm example box
-        ex_top = hl_bot + 62
-        ex_box = (sx, ex_top, W - sx, ex_top + 270)
-        draw.rounded_rectangle(ex_box, radius=32, fill=d["example_bg"], outline=d["example_border"], width=4)
+        div_y = hl_bot + 72
+        draw.line((cx - 220, div_y, cx + 220, div_y), fill="#E2E8F0", width=3)
 
-        f_ex_ja = fit_font(draw, word["example_ja"], inner_w - 72, 58, 36, bold=True, prefer_jp=True)
-        draw_centered_text(draw, cx, ex_top + 54, word["example_ja"], f_ex_ja, d["text_main"])
+        f_ex_ja = fit_font(draw, word["example_ja"], inner_w - 20, 54, 34, bold=True, prefer_jp=True)
+        _, ex_jh = draw_centered_text(draw, cx, div_y + 52, word["example_ja"], f_ex_ja, "#1F2937")
 
-        f_ex_ko = fit_font(draw, word["example_ko"], inner_w - 72, 50, 34, bold=True)
-        draw_centered_text(draw, cx, ex_top + 158, word["example_ko"], f_ex_ko, d["text_muted"])
+        f_ex_ko = fit_font(draw, word["example_ko"], inner_w - 20, 44, 30, bold=False)
+        draw_centered_text(draw, cx, div_y + 52 + ex_jh + 28, word["example_ko"], f_ex_ko, d["text_muted"])
     else:
+        draw_slate_quiz_header(draw, cfg, word["theme_tag"], day)
         word_y = st + 350
         if word["kana"] != word["ja"]:
             draw_centered_text(draw, cx, word_y - 80, word["kana"], get_font(48, bold=False, prefer_jp=True), "#94A3B8")
@@ -522,8 +625,8 @@ def render_answer_card(
 
         f_ex_ko = fit_font(draw, word["example_ko"], inner_w - 80, 44, 30, bold=False)
         draw_centered_text(draw, cx, ex_top + 148, word["example_ko"], f_ex_ko, d["text_muted"])
+        draw_bottom_counter_pill(draw, cfg, word["no"], total, day=day)
 
-    draw_bottom_counter_pill(draw, cfg, word["no"], total, day=day)
     paste_optional_character(img, cfg)
     img.convert("RGB").save(out_png)
 
@@ -567,20 +670,19 @@ def render_review_card(
     row_step = (list_bottom - list_top) / max(len(words), 1)
 
     if senior:
-        f_no = get_font(40, bold=True)
+        f_no = get_font(38, bold=True)
         for idx, w in enumerate(words):
             y = int(list_top + idx * row_step)
             no_str = f"{w['no']:02d}"
-            draw.text((sx, y + 18), no_str, font=f_no, fill=d["accent"])
+            draw.text((sx, y + 18), no_str, font=f_no, fill="#9CA3AF")
 
             x_word = sx + 74
             # Top line: Japanese word (large bold)
             f_jp = fit_font(draw, w["ja"], 520, 48, 34, bold=True, prefer_jp=True)
             draw.text((x_word, y + 2), w["ja"], font=f_jp, fill=d["text_main"])
-            # Second line: Korean pronunciation in warm amber bold
-            pronun_txt = f"[{w['pronun_ko']}]"
-            f_pr = fit_font(draw, pronun_txt, 520, 38, 28, bold=True)
-            draw.text((x_word, y + 60), pronun_txt, font=f_pr, fill=d.get("pronun_text", "#92400E"))
+            # Second line: clean blue Korean pronunciation (matches Answer screen one-point accent)
+            f_pr = fit_font(draw, w["pronun_ko"], 520, 36, 26, bold=True)
+            draw.text((x_word, y + 60), w["pronun_ko"], font=f_pr, fill=d["accent"])
 
             # Right-aligned big Korean meaning
             ko_font = fit_font(draw, w["ko"], 360, 48, 32, bold=True)
@@ -590,7 +692,7 @@ def render_review_card(
 
             if idx < len(words) - 1:
                 sep_y = int(y + row_step - 10)
-                draw.line((sx, sep_y, W - sx, sep_y), fill="#E5DCCB", width=2)
+                draw.line((sx, sep_y, W - sx, sep_y), fill="#ECE6DA", width=2)
     else:
         compact = len(words) <= 6
         f_no = get_font(44 if compact else 34, bold=True)
@@ -620,7 +722,8 @@ def render_review_card(
     if next_day_info:
         next_d, next_theme = next_day_info
         tbox = (sx, teaser_top, W - sx, teaser_top + teaser_h)
-        draw.rounded_rectangle(tbox, radius=20, fill=d["accent_soft"], outline="#BFDBFE", width=3 if senior else 2)
+        teaser_outline = d.get("split_border", "#D1E3D6") if senior else "#BFDBFE"
+        draw.rounded_rectangle(tbox, radius=20, fill=d["accent_soft"], outline=teaser_outline, width=3 if senior else 2)
         teaser_txt = f"내일 DAY {next_d:02d} 예고 · {next_theme} →"
         f_teaser = fit_font(draw, teaser_txt, (tbox[2] - tbox[0]) - 56, 38 if senior else 36, 26, bold=True)
         tb = draw.textbbox((0, 0), teaser_txt, font=f_teaser)
@@ -859,7 +962,7 @@ async def render_day_video(day: int, csv_path: Path, out_mp4: Path, cfg: dict[st
             else:
                 for cnt in counts:
                     qc_png = frames_dir / f"{n:02d}_q{cnt}.png"
-                    render_quiz_card(cfg, w, total, cnt, qc_png)
+                    render_quiz_card(cfg, w, total, cnt, qc_png, timer_ratio=cnt / float(countdown_n))
                     video_entries.append((qc_png, t_cfg["countdown_step_sec"]))
                     audio_files.append(step_silence)
 
