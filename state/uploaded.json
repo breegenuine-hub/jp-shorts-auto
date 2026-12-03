@@ -80,6 +80,26 @@
       "publish_at_utc": "2026-12-02T09:44:00Z",
       "uploaded_at_kst": "2026-12-02 13:03:13 KST",
       "playlist_id": "PLMXnRV3h-sY4"
+    },
+    "11": {
+      "video_id": "rP8gUGrmFvU",
+      "title": "왕초보 Day 11 일본어 단어 8개｜일본 호텔 · 체크인 (한글 발음) #shorts",
+      "format_version": "v2_senior",
+      "slot": "morning",
+      "publish_at_kst": "2026-12-05 07:17 KST",
+      "publish_at_utc": "2026-12-04T22:17:00Z",
+      "uploaded_at_kst": "2026-12-04 00:02:17 KST",
+      "playlist_id": "PLMXnRV3h-sY4"
+    },
+    "12": {
+      "video_id": "9TiirPBY56U",
+      "title": "왕초보 Day 12 일본어 단어 8개｜일본 쇼핑 · 계산 (한글 발음) #shorts",
+      "format_version": "v2_senior",
+      "slot": "evening",
+      "publish_at_kst": "2026-12-05 18:37 KST",
+      "publish_at_utc": "2026-12-05T09:37:00Z",
+      "uploaded_at_kst": "2026-12-04 00:02:44 KST",
+      "playlist_id": "PLMXnRV3h-sY4"
     }
   }
 }
