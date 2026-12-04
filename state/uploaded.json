@@ -100,6 +100,26 @@
       "publish_at_utc": "2026-12-05T09:37:00Z",
       "uploaded_at_kst": "2026-12-04 00:02:44 KST",
       "playlist_id": "PLMXnRV3h-sY4"
+    },
+    "13": {
+      "video_id": "QGDljb0KCbU",
+      "title": "왕초보 Day 13 일본어 단어 8개｜일본 길 찾기 · 전철 (한글 발음) #shorts",
+      "format_version": "v2_senior",
+      "slot": "morning",
+      "publish_at_kst": "2026-12-06 07:18 KST",
+      "publish_at_utc": "2026-12-05T22:18:00Z",
+      "uploaded_at_kst": "2026-12-05 05:44:39 KST",
+      "playlist_id": "PLMXnRV3h-sY4"
+    },
+    "14": {
+      "video_id": "hzpogzM3FEI",
+      "title": "왕초보 Day 14 일본어 단어 8개｜일본 편의점 · 카페 (한글 발음) #shorts",
+      "format_version": "v2_senior",
+      "slot": "evening",
+      "publish_at_kst": "2026-12-06 18:34 KST",
+      "publish_at_utc": "2026-12-06T09:34:00Z",
+      "uploaded_at_kst": "2026-12-05 05:45:12 KST",
+      "playlist_id": "PLMXnRV3h-sY4"
     }
   }
 }
