@@ -120,6 +120,26 @@
       "publish_at_utc": "2026-12-06T09:34:00Z",
       "uploaded_at_kst": "2026-12-05 05:45:12 KST",
       "playlist_id": "PLMXnRV3h-sY4"
+    },
+    "15": {
+      "video_id": "46W_oqYCSNU",
+      "title": "왕초보 Day 15 일본어 단어 8개｜일본 온천 · 료칸 (한글 발음) #shorts",
+      "format_version": "v2_senior",
+      "slot": "morning",
+      "publish_at_kst": "2026-12-07 07:29 KST",
+      "publish_at_utc": "2026-12-06T22:29:00Z",
+      "uploaded_at_kst": "2026-12-06 05:23:55 KST",
+      "playlist_id": "PLMXnRV3h-sY4"
+    },
+    "16": {
+      "video_id": "fofnPgWG6yI",
+      "title": "왕초보 Day 16 일본어 단어 8개｜일본 약국 · 긴급 (한글 발음) #shorts",
+      "format_version": "v2_senior",
+      "slot": "evening",
+      "publish_at_kst": "2026-12-07 18:48 KST",
+      "publish_at_utc": "2026-12-07T09:48:00Z",
+      "uploaded_at_kst": "2026-12-06 05:24:20 KST",
+      "playlist_id": "PLMXnRV3h-sY4"
     }
   }
 }
